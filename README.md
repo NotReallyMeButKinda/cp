@@ -20,8 +20,8 @@ part.
 
 | Image | Checklist | Forensics | Final sweep | Scripts |
 |---|---|---|---|---|
-| Windows 10/11 | [checklist](artificiale/windows/checklist.md) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows/scored-items.md) | [`Windows/`](Windows) |
-| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows/`](Windows) |
+| Windows 10/11 | [checklist](artificiale/windows/checklist.md) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows/scored-items.md) | [`Windows/`](Windows), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
+| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows/`](Windows), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
 | Linux (Ubuntu / Mint / Debian) | [checklist](artificiale/linux/checklist.md) | [forensics](artificiale/linux/forensics.md) | [scored items](artificiale/linux/scored-items.md) | [`cp-harden.sh`](artificiale/scripts/cp-harden.sh) |
 | Cisco | [networking basics](artificiale/cisco/networking-basics.md) (quiz) | — | — | [Packet Tracer guide](artificiale/cisco/packet-tracer.md) |
 
@@ -45,7 +45,7 @@ cp/
     ├── windows/       checklist, forensics, scored items
     ├── windows-server/ checklist, scored items
     ├── linux/         checklist, forensics, scored items
-    └── scripts/       cp-harden.sh (Debian/Mint helper, try --dry-run first)
+    └── scripts/       cp-harden.sh (Debian/Mint) and cp-harden.ps1 (Windows), try a dry run first
 ```
 
 ## Using the Windows scripts
@@ -53,6 +53,13 @@ cp/
 Run PowerShell **as Administrator**. `wordlist_finder.ps1` reads `C:\Temp\words.txt` and
 writes `C:\Temp\hits.csv`, so create `C:\Temp` and copy `words.txt` there first. If
 scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` in that window.
+
+`artificiale/scripts/cp-harden.ps1` is the Windows version of `cp-harden.sh`:
+
+```powershell
+.\cp-harden.ps1 -DryRun    # practice: nothing is changed
+.\cp-harden.ps1
+```
 
 ## Using the Linux script
 

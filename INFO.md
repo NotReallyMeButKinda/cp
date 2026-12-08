@@ -7,6 +7,7 @@
 * `artificiale/scripts/cp-harden.sh`
 
 ### Windows (10-11) resources:
+* `artificiale/scripts/cp-harden.ps1`
 * `password_config.txt`
 * `revencrypt.ps1`
 * `vidaud.ps1`
