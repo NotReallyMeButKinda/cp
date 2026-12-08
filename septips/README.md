@@ -40,6 +40,11 @@ Start with `general/`, then go to the folder for your image.
 | [forensics.md](linux/forensics.md) | Bash commands for forensics questions |
 | [scored-items.md](linux/scored-items.md) | Tick-off list of commonly scored problems |
 
+### `scripts/` (practice helpers)
+| File | What it covers |
+|------|----------------|
+| [cp-harden.sh](scripts/cp-harden.sh) | Debian/Mint menu script: swipe left/right to remove users and prohibited apps, find APT repos locked to an old release. Run `sudo ./cp-harden.sh --dry-run` first |
+
 ## The 10 rules that win most points
 
 1. **Read the README on the desktop twice.** It lists authorized users, admins, required
