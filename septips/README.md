@@ -13,7 +13,12 @@ Start with `general/`, then go to the folder for your image.
 |------|----------------|
 | [competition-strategy.md](general/competition-strategy.md) | How to run a round: time, roles, order of work, what not to break |
 | [forensics-basics.md](general/forensics-basics.md) | How forensics questions work and how to spot encodings |
-| [cisco-networking.md](general/cisco-networking.md) | Cisco / Packet Tracer and quiz notes |
+
+### `cisco/` (Cisco quiz and Packet Tracer)
+| File | What it covers |
+|------|----------------|
+| [networking-basics.md](cisco/networking-basics.md) | Quiz theory: OSI, ports, subnetting, IOS quick reference |
+| [packet-tracer.md](cisco/packet-tracer.md) | Using PT, SSH, VLANs, routing, DHCP, ACLs, NAT, switch security, troubleshooting |
 
 ### `windows/` (Windows 10/11)
 | File | What it covers |

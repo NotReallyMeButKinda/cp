@@ -55,7 +55,7 @@ Usable hosts = 2^(32 − prefix) − 2. Network address = first, broadcast = las
 Private ranges: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`.
 Loopback `127.0.0.0/8`. APIPA (no DHCP) `169.254.0.0/16`.
 
-## Packet Tracer / IOS commands
+## IOS quick reference (details in `packet-tracer.md`)
 
 ```
 enable                              ! user EXEC → privileged EXEC
@@ -110,9 +110,6 @@ copy running-config startup-config  ! SAVE (or: write memory)
 Useful `show` commands: `show running-config`, `show ip interface brief`, `show vlan brief`,
 `show port-security`, `show ip route`, `show interfaces`.
 
-## Packet Tracer tips
+## Packet Tracer
 
-- Read the instructions twice; points are per-requirement.
-- Use the **Check Results** / assessment button if the activity has one.
-- Passwords and hostnames are **case-sensitive** — type exactly what they ask.
-- Always `copy run start` before finishing.
+See `packet-tracer.md` for the full guide: using PT, every common config task, and troubleshooting.

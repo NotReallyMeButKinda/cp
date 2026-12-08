@@ -18,7 +18,7 @@ live competition image, and keep that warning in the docs.
 | `README.md` | Short repo description |
 | `INFO.md` | Index of resources per OS and the AI-ban warning — update it when adding resources |
 | `Windows/` | Owner's Windows 10/11 scripts and notes (`*.ps1`, `words.txt`, `Windows_process.txt`, `password_config.txt`) |
-| `septips/` | Study docs split by OS: `general/`, `windows/`, `windows-server/`, `linux/`; indexed in `septips/README.md` |
+| `septips/` | Study docs split by OS: `general/`, `cisco/`, `windows/`, `windows-server/`, `linux/`; indexed in `septips/README.md` |
 
 ## Rules
 
