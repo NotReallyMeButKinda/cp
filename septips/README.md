@@ -44,7 +44,7 @@ Start with `general/`, then go to the folder for your image.
 ### `scripts/` (practice helpers)
 | File | What it covers |
 |------|----------------|
-| [cp-harden.sh](scripts/cp-harden.sh) | Debian/Mint menu script: swipe left/right to remove users and prohibited apps, find APT repos locked to an old release. Run `sudo ./cp-harden.sh --dry-run` first |
+| [cp-harden.sh](scripts/cp-harden.sh) | Debian/Mint menu script. Swipe left/right through users, admins, prohibited apps (incl. snaps/flatpaks) and prohibited files; checks for APT repos locked to an old release, password/lockout policy, firewall, updates, sysctl, services, SSH, cron/systemd/alias backdoors, SUID and file permissions. Nothing changes until you confirm, and changed files are backed up to `/root/cp-backups/`. Run `sudo ./cp-harden.sh --dry-run` first |
 
 ## The 10 rules that win most points
 

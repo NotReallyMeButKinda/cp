@@ -6,13 +6,16 @@
 #
 # Usage:
 #   sudo ./cp-harden.sh            # normal mode
-#   ./cp-harden.sh --dry-run       # practice mode: nothing is changed
+#   sudo ./cp-harden.sh --dry-run  # practice mode: finds problems, changes nothing
 #
 # Swipe controls:
-#   <- / a / h   remove / disable (swipe left)
-#   -> / d / l   keep             (swipe right)
+#   <- / a / h   remove / fix   (swipe left)
+#   -> / d / l   keep / skip    (swipe right)
 #   u            undo the last swipe
 #   q            stop and go to review
+#
+# Nothing is changed until you confirm on the review screen. Edited files are
+# backed up to /root/cp-backups/<time>/ and removed files are moved there.
 
 set -u
 
@@ -26,7 +29,14 @@ APT_DIR="/etc/apt"
 SEP=$'\x1f'                       # field separator for internal records
 SWIPE_LEFT="REMOVE"
 SWIPE_RIGHT="KEEP"
+OWNED_CACHE=""
 declare -A BACKED_UP=()
+
+# Password policy values (same as septips/linux/checklist.md)
+PASS_MAX=90
+PASS_MIN=7
+PASS_WARN=14
+PWQ_WANT=(minlen=12 ucredit=-1 lcredit=-1 dcredit=-1 ocredit=-1)
 
 # ---------- app list ----------
 # Commonly planted / unwanted software. Format:  package|category|why it's flagged
@@ -75,7 +85,7 @@ qbittorrent|Torrent / P2P|BitTorrent client
 ktorrent|Torrent / P2P|BitTorrent client
 amule|Torrent / P2P|P2P file sharing
 frostwire|Torrent / P2P|P2P file sharing
-# --- Games ---
+# --- Games (anything else in the "games" section is found automatically) ---
 aisleriot|Game|Solitaire
 gnome-mines|Game|Minesweeper
 gnome-sudoku|Game|Sudoku
@@ -147,11 +157,14 @@ sqlmap|Hacking tool|SQL injection tool
 metasploit-framework|Hacking tool|Exploit framework
 netcat-traditional|Hacking tool|Netcat (can open backdoor shells)
 ncat|Hacking tool|Netcat (can open backdoor shells)
+socat|Hacking tool|Can open backdoor shells / relays
 logkeys|Hacking tool|Keylogger
 macchanger|Hacking tool|MAC address spoofer
 yersinia|Hacking tool|Network attack tool
 EOF
 )
+# Snaps that are part of the system, never shown in the app swipe
+SNAP_SKIP_RE='^(core[0-9]*|snapd|bare|gtk-common-themes|gnome-[0-9].*|kf5-.*|kde-.*|mesa-.*|snapd-desktop-integration|firmware-updater|desktop-security-center|prompting-client|snap-store)$'
 
 # ---------- colors ----------
 if [[ -t 1 ]]; then
@@ -161,7 +174,9 @@ else
   RED=""; GREEN=""; YELLOW=""; BLUE=""; BOLD=""; DIM=""; RESET=""
 fi
 
-# ---------- helpers ----------
+# =====================================================================
+#  Helpers
+# =====================================================================
 log() {
   local msg
   msg="$(date '+%F %T') $*"
@@ -184,15 +199,24 @@ confirm_yes() {   # confirm_yes "prompt"  -> succeeds only if the user types yes
   [[ $ans == yes ]]
 }
 
-restore_terminal() { tput cnorm 2>/dev/null; stty sane 2>/dev/null; }
-trap restore_terminal EXIT
-trap 'restore_terminal; echo; exit 130' INT
+cleanup() {
+  tput cnorm 2>/dev/null; stty sane 2>/dev/null
+  [[ -n $OWNED_CACHE ]] && rm -f "$OWNED_CACHE"
+}
+trap cleanup EXIT
+trap 'cleanup; echo; exit 130' INT
 
 require_root() {
-  if [[ $EUID -ne 0 && $DRY_RUN -eq 0 ]]; then
-    err "This script must be run as root:  sudo $0"
-    err "Or try it safely with:            $0 --dry-run"
-    exit 1
+  if [[ $EUID -ne 0 ]]; then
+    if [[ $DRY_RUN -eq 1 ]]; then
+      warn "Not running as root: many checks can't read what they need."
+      warn "For a full practice run use:  sudo $0 --dry-run"
+      sleep 2
+    else
+      err "This script must be run as root:  sudo $0"
+      err "Or try it safely with:            sudo $0 --dry-run"
+      exit 1
+    fi
   fi
 }
 
@@ -219,23 +243,79 @@ backup_session_dir() {
     BACKUP_SESSION="$BACKUP_DIR/$(date '+%Y%m%d-%H%M%S')"
     mkdir -p "$BACKUP_SESSION" && chmod 700 "$BACKUP_DIR"
   fi
-  echo "$BACKUP_SESSION"
 }
 
 # Copy a file into the session backup folder (keeping its full path), once.
 backup_file() {
-  local f=$1 dir
+  local f=$1
   [[ $DRY_RUN -eq 1 || -n ${BACKED_UP[$f]:-} || ! -e $f ]] && return 0
-  backup_session_dir >/dev/null
-  dir=$BACKUP_SESSION
-  cp -a --parents "$f" "$dir"/ && BACKED_UP[$f]=1
-  log "Backed up $f to $dir$f"
+  backup_session_dir
+  cp -a --parents "$f" "$BACKUP_SESSION"/ && BACKED_UP[$f]=1
+  log "Backed up $f to $BACKUP_SESSION$f"
 }
 
-backup_account_files() {
-  local f
-  for f in /etc/passwd /etc/shadow /etc/group /etc/gshadow; do backup_file "$f"; done
-  [[ $DRY_RUN -eq 0 ]] && ok "Backed up account files to $BACKUP_SESSION"
+# Move a file into the backup folder (removes it from the system, but keeps a copy).
+stash_file() {
+  local f=$1
+  [[ -e $f || -L $f ]] || return 1
+  backup_session_dir
+  mkdir -p "$BACKUP_SESSION$(dirname "$f")" && mv -f -- "$f" "$BACKUP_SESSION$f" || return 1
+  BACKED_UP[$f]=1
+  log "Moved $f to $BACKUP_SESSION$f"
+}
+
+restore_file() {   # put back the backup copy of a file
+  [[ -e $BACKUP_SESSION$1 ]] && cp -a "$BACKUP_SESSION$1" "$1"
+}
+
+# Comment out one line of a file.
+comment_line() {   # comment_line <file> <line number>
+  backup_file "$1"
+  sed -i "${2}s/^/# disabled by cp-harden: /" "$1"
+}
+
+# set_kv <file> <key> <full line>
+# Replaces every uncommented line that sets <key>, or appends the line if there is none.
+set_kv() {
+  local f=$1 key_re=${2//./\\.} line=$3 esc
+  backup_file "$f"
+  [[ -e $f ]] || touch "$f"
+  if grep -Eq "^[[:space:]]*${key_re}([[:space:]]|=|$)" "$f"; then
+    esc=$(printf '%s' "$line" | sed 's/[&#\\]/\\&/g')
+    sed -i -E "s#^[[:space:]]*${key_re}([[:space:]]|=|$).*#${esc}#" "$f"
+  else
+    [[ -s $f && -n $(tail -c1 "$f") ]] && echo >> "$f"
+    printf '%s\n' "$line" >> "$f"
+  fi
+}
+
+pkg_installed() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^ii'; }
+
+apt_install() { DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"; }
+
+human_users() {
+  getent passwd | awk -F: -v min="$MIN_UID" -v max="$MAX_UID" '$3 >= min && $3 <= max {print $1}'
+}
+
+# Home folders of root and human users
+user_homes() {
+  getent passwd | awk -F: -v min="$MIN_UID" -v max="$MAX_UID" \
+    '($3 == 0 || ($3 >= min && $3 <= max)) && $6 != "/" {print $1 ":" $6}'
+}
+
+# A list of every file that belongs to an installed package (used to spot planted files).
+build_owned_cache() {
+  [[ -n $OWNED_CACHE && -s $OWNED_CACHE ]] && return
+  OWNED_CACHE=$(mktemp)
+  cat /var/lib/dpkg/info/*.list 2>/dev/null | sort -u > "$OWNED_CACHE"
+}
+
+# Reads paths on stdin, prints the ones no package owns. Call build_owned_cache first.
+filter_unowned() {
+  awk 'NR == FNR { owned[$0] = 1; next }
+       { p = $0; alt = p
+         if (sub(/^\/usr/, "", alt) == 0) alt = "/usr" p
+         if (!(p in owned) && !(alt in owned)) print p }' "$OWNED_CACHE" -
 }
 
 # Read one keypress and translate it into an action.
@@ -332,6 +412,107 @@ review_decisions() {
 }
 
 label_plain() { echo "$1"; }
+
+# =====================================================================
+#  Issue engine: checks call add_issue, then you swipe left to fix.
+# =====================================================================
+declare -a ISSUE_CAT=() ISSUE_TITLE=() ISSUE_DETAIL=() ISSUE_WARN=() ISSUE_FIXDESC=() ISSUE_FIXFN=() ISSUE_ARG=()
+
+reset_issues() {
+  ISSUE_CAT=(); ISSUE_TITLE=(); ISSUE_DETAIL=(); ISSUE_WARN=()
+  ISSUE_FIXDESC=(); ISSUE_FIXFN=(); ISSUE_ARG=()
+}
+
+# add_issue <category> <title> <details> <warning or ""> <what the fix does> <fix function> [argument]
+# Use fix function "fix_manual" for things the script won't change; the argument is the instructions.
+add_issue() {
+  ISSUE_CAT+=("$1"); ISSUE_TITLE+=("$2"); ISSUE_DETAIL+=("$3"); ISSUE_WARN+=("$4")
+  ISSUE_FIXDESC+=("$5"); ISSUE_FIXFN+=("$6"); ISSUE_ARG+=("${7:-}")
+}
+
+label_issue() { echo "${ISSUE_CAT[$1]}: ${ISSUE_TITLE[$1]}"; }
+
+draw_issue_card() {
+  local i=$1 line
+  card_header "${ISSUE_CAT[i]}" "$2" "$3" "${ISSUE_TITLE[i]}"
+  printf '%s\n' "${ISSUE_DETAIL[i]}" | head -n 16 | cut -c1-100 | sed 's/^/  /'
+  if [[ -n ${ISSUE_WARN[i]} ]]; then
+    echo
+    while IFS= read -r line; do echo "  ${YELLOW}! $line${RESET}"; done <<< "${ISSUE_WARN[i]}"
+  fi
+  echo
+  if [[ ${ISSUE_FIXFN[i]} == fix_manual ]]; then
+    echo "  ${DIM}The script won't change this for you. Swipe left to add it to your to-do list.${RESET}"
+  else
+    echo "  ${DIM}Swiping left will: ${ISSUE_FIXDESC[i]}${RESET}"
+  fi
+  card_footer
+}
+
+apply_issue() {
+  local i=$1 fn=${ISSUE_FIXFN[$1]}
+  if [[ $fn == fix_manual ]]; then
+    warn "To do by hand - $(label_issue "$i"): ${ISSUE_ARG[i]}"
+    return
+  fi
+  if [[ $DRY_RUN -eq 1 ]]; then
+    ok "[dry-run] would: ${ISSUE_FIXDESC[i]}  ($(label_issue "$i"))"
+    log "Would fix: $(label_issue "$i") - ${ISSUE_FIXDESC[i]}"
+    return
+  fi
+  if "$fn" "${ISSUE_ARG[i]}"; then
+    ok "Fixed: $(label_issue "$i")"
+    log "Fixed: $(label_issue "$i") - ${ISSUE_FIXDESC[i]}"
+  else
+    err "Failed: $(label_issue "$i")"
+    log "FAILED to fix: $(label_issue "$i")"
+  fi
+}
+
+# run_audit <title> <check function>...
+run_audit() {
+  local title=$1 fn i
+  shift
+  local -a items=() decisions=() to_fix=()
+  SWIPE_LEFT="FIX"; SWIPE_RIGHT="SKIP"
+  reset_issues
+  clear
+  info "$title: checking..."
+  for fn in "$@"; do "$fn"; done
+
+  if (( ${#ISSUE_TITLE[@]} == 0 )); then
+    ok "No problems found."
+    pause; return
+  fi
+  items=("${!ISSUE_TITLE[@]}")
+  info "Found ${#items[@]} thing(s) to look at."
+  sleep 1
+
+  swipe_engine items decisions draw_issue_card label_issue
+  review_decisions items decisions to_fix label_issue
+
+  if (( ${#to_fix[@]} == 0 )); then
+    info "Nothing marked to fix."; pause; return
+  fi
+  if ! confirm_yes "Fix ${#to_fix[@]} item(s)? Files are backed up first."; then
+    info "Cancelled. Nothing was changed."; pause; return
+  fi
+  echo
+  # Backwards, so line numbers in the same file stay valid.
+  for (( i = ${#to_fix[@]} - 1; i >= 0; i-- )); do
+    apply_issue "${to_fix[i]}"
+  done
+  [[ $DRY_RUN -eq 0 && -n $BACKUP_SESSION ]] && info "Backups are in $BACKUP_SESSION"
+  echo
+  pause
+}
+
+# ---------- generic fix functions (argument is one string) ----------
+fix_manual()       { :; }
+fix_stash()        { stash_file "$1"; }
+fix_comment()      { local f n; IFS=$SEP read -r f n <<< "$1"; comment_line "$f" "$n"; }
+fix_disable_unit() { systemctl disable --now "$1"; }
+fix_chmod_ow()     { chmod o-w "$1"; }
 
 # =====================================================================
 #  1) Swipe users
@@ -462,8 +643,149 @@ swipe_users() {
   pause
 }
 
+backup_account_files() {
+  local f
+  for f in /etc/passwd /etc/shadow /etc/group /etc/gshadow; do backup_file "$f"; done
+  [[ $DRY_RUN -eq 0 ]] && ok "Backed up account files to $BACKUP_SESSION"
+}
+
 # =====================================================================
-#  2) Swipe installed apps
+#  2) Swipe admins + sudoers check
+# =====================================================================
+ADMIN_GROUPS=(sudo admin wheel adm)
+
+admin_groups_of() {
+  local g mine
+  local -a out=()
+  mine=" $(id -nG "$1" 2>/dev/null) "
+  for g in "${ADMIN_GROUPS[@]}"; do [[ $mine == *" $g "* ]] && out+=("$g"); done
+  echo "${out[*]}"
+}
+
+get_admin_users() {
+  local g
+  for g in "${ADMIN_GROUPS[@]}"; do
+    getent group "$g" | cut -d: -f4 | tr ',' '\n'
+  done | grep -v '^$' | sort -u
+}
+
+draw_admin_card() {
+  local user=$1
+  card_header "Admin Swipe" "$2" "$3" "$user"
+  echo "  Admin groups: ${RED}$(admin_groups_of "$user")${RESET}"
+  echo "  All groups  : $(id -nG "$user" 2>/dev/null | tr ' ' ',')"
+  if command -v sudo >/dev/null 2>&1 && [[ $EUID -eq 0 ]]; then
+    echo "  sudo rights :"
+    sudo -l -U "$user" 2>/dev/null | sed -n '/may run the following/,$p' | tail -n +2 | head -n 6 | sed 's/^ */      /'
+  fi
+  echo
+  echo "  ${DIM}Is this user listed as an ADMINISTRATOR in the README?${RESET}"
+  echo "  ${DIM}'adm' lets a user read system logs - only admins should have it.${RESET}"
+  card_footer
+}
+
+swipe_admins() {
+  local -a admins=() decisions=() to_demote=()
+  local u g line
+  SWIPE_LEFT="DEMOTE"; SWIPE_RIGHT="KEEP"
+
+  while read -r u; do
+    [[ -z $u || $u == root ]] && continue
+    is_protected "$u" && continue
+    admins+=("$u")
+  done < <(get_admin_users)
+
+  if (( ${#admins[@]} )); then
+    swipe_engine admins decisions draw_admin_card label_plain
+    review_decisions admins decisions to_demote label_plain
+    if (( ${#to_demote[@]} )) && confirm_yes "Remove admin rights from ${#to_demote[@]} user(s)?"; then
+      backup_account_files
+      for u in "${to_demote[@]}"; do
+        for g in $(admin_groups_of "$u"); do
+          if [[ $DRY_RUN -eq 1 ]]; then
+            ok "[dry-run] would run: gpasswd -d $u $g"
+          elif gpasswd -d "$u" "$g" >/dev/null; then
+            ok "Removed $u from $g"; log "Removed $u from group $g"
+          else
+            err "Could not remove $u from $g"
+          fi
+        done
+      done
+    fi
+  else
+    info "No other admins found (besides you)."
+  fi
+
+  echo
+  read -rp "Users the README says SHOULD be admins (space-separated, Enter to skip): " line
+  for u in $line; do
+    if ! id "$u" >/dev/null 2>&1; then warn "No such user: $u"; continue; fi
+    if [[ " $(id -nG "$u") " == *" sudo "* ]]; then info "$u is already in sudo"; continue; fi
+    if [[ $DRY_RUN -eq 1 ]]; then
+      ok "[dry-run] would run: usermod -aG sudo $u"
+    else
+      backup_account_files
+      usermod -aG sudo "$u" && { ok "Added $u to sudo"; log "Added $u to group sudo"; }
+    fi
+  done
+  echo
+  pause
+
+  run_audit "Sudoers check" check_sudoers
+}
+
+check_sudoers() {
+  local f n line reason base
+  for f in /etc/sudoers /etc/sudoers.d/*; do
+    [[ -f $f ]] || continue
+    base=$(basename "$f")
+    # sudo ignores files in sudoers.d with a dot or ending in ~
+    [[ $f == /etc/sudoers.d/* && ( $base == *.* || $base == *~ ) ]] && continue
+    n=0
+    while IFS= read -r line || [[ -n $line ]]; do
+      ((n++))
+      [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+      [[ $line =~ ^[[:space:]]*@include ]] && continue
+      reason=""
+      if [[ $line == *NOPASSWD* || $line == *'!authenticate'* ]]; then
+        reason="Lets someone use sudo WITHOUT a password."
+      elif [[ $line =~ ^[[:space:]]*Defaults ]]; then
+        [[ $line == *'!env_reset'* || $line == *LD_PRELOAD* || $line == *visiblepw* ]] && \
+          reason="Unsafe sudo default setting."
+      elif [[ $line =~ ^[[:space:]]*(User_Alias|Runas_Alias|Host_Alias|Cmnd_Alias)[[:space:]] ]]; then
+        continue
+      elif [[ $line =~ ^[[:space:]]*root[[:space:]] || $line =~ ^[[:space:]]*%(sudo|admin)[[:space:]] ]]; then
+        continue
+      else
+        reason="Gives sudo rights directly to a user or group (not through the sudo group)."
+      fi
+      [[ -z $reason ]] && continue
+      add_issue "Sudoers" "$base line $n" \
+        "File: $f"$'\n'"Line $n: $line"$'\n\n'"$reason" \
+        "Only keep this if the README says this user/group must have it." \
+        "comment out this line (checked with visudo first)" fix_sudoers_line "$f$SEP$n"
+    done < "$f"
+  done
+}
+
+fix_sudoers_line() {
+  local f n tmp
+  IFS=$SEP read -r f n <<< "$1"
+  tmp=$(mktemp) || return 1
+  cat "$f" > "$tmp" && sed -i "${n}s/^/# disabled by cp-harden: /" "$tmp" || { rm -f "$tmp"; return 1; }
+  if visudo -cf "$tmp" >/dev/null 2>&1; then
+    backup_file "$f"
+    cat "$tmp" > "$f"
+    rm -f "$tmp"
+  else
+    rm -f "$tmp"
+    err "visudo says the result would be broken - left $f unchanged"
+    return 1
+  fi
+}
+
+# =====================================================================
+#  3) Swipe installed apps (debs, snaps, flatpaks)
 # =====================================================================
 declare -A APP_CATEGORY=() APP_NOTE=()
 APP_ORDER=()
@@ -484,33 +806,65 @@ needs_readme_check() {
   return 1
 }
 
+label_app() {
+  case $1 in
+    deb:*)     echo "${1#deb:}" ;;
+    snap:*)    echo "${1#snap:} (snap)" ;;
+    flatpak:*) echo "${1#flatpak:} (flatpak)" ;;
+  esac
+}
+
 draw_app_card() {
-  local pkg=$1 index=$2 total=$3 category note summary version units u state enabled color
-  category=${APP_CATEGORY[$pkg]}
-  note=${APP_NOTE[$pkg]}
-  summary=$(dpkg-query -W -f='${binary:Summary}' "$pkg" 2>/dev/null)
-  version=$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null)
+  local kind=${1%%:*} name=${1#*:} index=$2 total=$3
+  local key category note summary="" version="" units u state enabled color kind_label
+  key=$name
+  [[ $kind == flatpak ]] && key=$(echo "${name##*.}" | tr '[:upper:]' '[:lower:]')
+  category=${APP_CATEGORY[$key]:-}
+  note=${APP_NOTE[$key]:-}
+
+  case $kind in
+    deb)
+      kind_label="Debian package"
+      summary=$(dpkg-query -W -f='${binary:Summary}' "$name" 2>/dev/null)
+      version=$(dpkg-query -W -f='${Version}' "$name" 2>/dev/null) ;;
+    snap)
+      kind_label="Snap"
+      summary=$(snap info "$name" 2>/dev/null | awk -F': *' '$1 == "summary" {print $2; exit}')
+      version=$(snap list "$name" 2>/dev/null | awk 'NR == 2 {print $2}') ;;
+    flatpak)
+      kind_label="Flatpak (system-wide)"
+      summary=$(flatpak info "$name" 2>/dev/null | sed -n '1p')
+      version=$(flatpak info "$name" 2>/dev/null | awk -F': *' '/^ *Version:/ {print $2; exit}') ;;
+  esac
+  if [[ -z $category ]]; then
+    category="Not on the known-bad list"
+    note="Keep it unless it's clearly not work software and the README doesn't mention it."
+  fi
   case $category in
     "Hacking tool") color=$RED ;;
+    "Not on"*)      color=$DIM ;;
     *)              color=$YELLOW ;;
   esac
 
-  card_header "App Swipe" "$index" "$total" "$pkg"
+  card_header "App Swipe" "$index" "$total" "$name"
+  echo "  Installed as: $kind_label"
   echo "  Category    : ${color}${category}${RESET}"
   echo "  What it is  : ${summary:-unknown}"
   echo "  Version     : ${version:-unknown}"
   echo "  Why flagged : $note"
 
-  units=$(dpkg -L "$pkg" 2>/dev/null | grep -E '/systemd/system/[^/@]+\.(service|socket)$' | xargs -r -n1 basename | sort -u)
-  for u in $units; do
-    state=$(systemctl is-active "$u" 2>/dev/null)
-    enabled=$(systemctl is-enabled "$u" 2>/dev/null)
-    if [[ $state == active ]]; then
-      echo "  Service     : $u ${RED}(RUNNING, ${enabled:-?})${RESET}"
-    else
-      echo "  Service     : $u (${state:-?}, ${enabled:-?})"
-    fi
-  done
+  if [[ $kind == deb ]]; then
+    units=$(dpkg -L "$name" 2>/dev/null | grep -E '/systemd/system/[^/@]+\.(service|socket)$' | xargs -r -n1 basename | sort -u)
+    for u in $units; do
+      state=$(systemctl is-active "$u" 2>/dev/null)
+      enabled=$(systemctl is-enabled "$u" 2>/dev/null)
+      if [[ $state == active ]]; then
+        echo "  Service     : $u ${RED}(RUNNING, ${enabled:-?})${RESET}"
+      else
+        echo "  Service     : $u (${state:-?}, ${enabled:-?})"
+      fi
+    done
+  fi
 
   if needs_readme_check "$category"; then
     echo
@@ -521,73 +875,206 @@ draw_app_card() {
 }
 
 swipe_apps() {
-  local -a apps=() decisions=() to_remove=() sim_removed=() extras=()
-  local pkg installed sim_out p
+  local -a apps=() decisions=() to_remove=() debs=() snaps=() flatpaks=() sim_removed=() extras=()
+  local pkg installed item sim_out p total
   SWIPE_LEFT="REMOVE"; SWIPE_RIGHT="KEEP"
 
   load_app_list
-  info "Checking installed packages..."
-  installed=$(dpkg-query -W -f='${Package}\t${db:Status-Abbrev}\n' "${APP_ORDER[@]}" 2>/dev/null \
-              | awk -F'\t' '$2 ~ /^ii/ {print $1}')
+  info "Checking installed software..."
+  installed=$(dpkg-query -W -f='${Package}\t${db:Status-Abbrev}\n' 2>/dev/null | awk -F'\t' '$2 ~ /^ii/ {print $1}')
   for pkg in "${APP_ORDER[@]}"; do
-    grep -qxF "$pkg" <<< "$installed" && apps+=("$pkg")
+    grep -qxF "$pkg" <<< "$installed" && apps+=("deb:$pkg")
   done
 
+  # Anything else Debian files under "games"
+  while read -r pkg; do
+    [[ -z $pkg || -n ${APP_CATEGORY[$pkg]:-} ]] && continue
+    [[ $pkg =~ -(data|common|music|sounds|levels|l10n|doc)$ ]] && continue
+    APP_CATEGORY[$pkg]="Game"
+    APP_NOTE[$pkg]="Package is in the 'games' section"
+    apps+=("deb:$pkg")
+  done < <(dpkg-query -W -f='${Package}\t${Section}\t${db:Status-Abbrev}\n' 2>/dev/null \
+           | awk -F'\t' '$3 ~ /^ii/ && $2 ~ /(^|\/)games$/ {print $1}')
+
+  if command -v snap >/dev/null 2>&1; then
+    while read -r p; do
+      [[ -z $p || $p =~ $SNAP_SKIP_RE ]] && continue
+      apps+=("snap:$p")
+    done < <(snap list 2>/dev/null | awk 'NR > 1 {print $1}')
+  fi
+  if command -v flatpak >/dev/null 2>&1; then
+    while read -r p; do
+      [[ -n $p ]] && apps+=("flatpak:$p")
+    done < <(flatpak list --system --app --columns=application 2>/dev/null)
+  fi
+
   if [[ ${#apps[@]} -eq 0 ]]; then
-    ok "None of the ${#APP_ORDER[@]} listed apps are installed."
-    info "Still worth checking manually: flatpak list, snap list, and files in /home, /opt, /usr/local/bin"
+    ok "No flagged apps, games, snaps or flatpaks are installed."
+    info "Still worth checking by hand: /opt, /usr/local/bin, and per-user flatpaks."
     pause; return
   fi
 
-  swipe_engine apps decisions draw_app_card label_plain
-  review_decisions apps decisions to_remove label_plain
+  swipe_engine apps decisions draw_app_card label_app
+  review_decisions apps decisions to_remove label_app
 
   if [[ ${#to_remove[@]} -eq 0 ]]; then
     info "Nothing marked for removal."; pause; return
   fi
+  for item in "${to_remove[@]}"; do
+    case $item in
+      deb:*)     debs+=("${item#deb:}") ;;
+      snap:*)    snaps+=("${item#snap:}") ;;
+      flatpak:*) flatpaks+=("${item#flatpak:}") ;;
+    esac
+  done
 
   # Simulate first so we can show anything ELSE apt would remove.
-  info "Simulating removal..."
-  if ! sim_out=$(LC_ALL=C apt-get -s purge "${to_remove[@]}" 2>&1); then
-    err "apt could not plan the removal:"
-    echo "$sim_out" | tail -n 15
-    pause; return
-  fi
-  mapfile -t sim_removed < <(awk '$1=="Purg" || $1=="Remv" {print $2}' <<< "$sim_out")
-  for p in "${sim_removed[@]}"; do
-    printf '%s\n' "${to_remove[@]}" | grep -qxF "$p" || extras+=("$p")
-  done
-  if [[ ${#extras[@]} -gt 0 ]]; then
+  if (( ${#debs[@]} )); then
+    info "Simulating removal..."
+    if ! sim_out=$(LC_ALL=C apt-get -s purge "${debs[@]}" 2>&1); then
+      err "apt could not plan the removal:"
+      echo "$sim_out" | tail -n 15
+      pause; return
+    fi
+    mapfile -t sim_removed < <(awk '$1 == "Purg" || $1 == "Remv" {print $2}' <<< "$sim_out")
+    for p in "${sim_removed[@]}"; do
+      printf '%s\n' "${debs[@]}" | grep -qxF "$p" || extras+=("$p")
+    done
+    if [[ ${#extras[@]} -gt 0 ]]; then
+      echo
+      warn "apt will ALSO remove these because they depend on what you picked:"
+      printf "    ${YELLOW}%s${RESET}\n" "${extras[@]}"
+      warn "If any of those are needed (check the README), answer no."
+    fi
     echo
-    warn "apt will ALSO remove these because they depend on what you picked:"
-    printf "    ${YELLOW}%s${RESET}\n" "${extras[@]}"
-    warn "If any of those are needed (check the README), answer no."
   fi
-  echo
 
-  if ! confirm_yes "Purge ${#sim_removed[@]} package(s)?"; then
+  total=$(( ${#sim_removed[@]} + ${#snaps[@]} + ${#flatpaks[@]} ))
+  if ! confirm_yes "Remove $total package(s)?"; then
     info "Cancelled. Nothing was removed."; pause; return
   fi
 
   if [[ $DRY_RUN -eq 1 ]]; then
-    ok "[dry-run] would run: apt-get purge -y ${to_remove[*]}"
-    log "Would purge packages: ${to_remove[*]} (plus: ${extras[*]:-none})"
+    (( ${#debs[@]} ))     && ok "[dry-run] would run: apt-get purge -y ${debs[*]}"
+    (( ${#snaps[@]} ))    && ok "[dry-run] would run: snap remove --purge ${snaps[*]}"
+    (( ${#flatpaks[@]} )) && ok "[dry-run] would run: flatpak uninstall -y --system ${flatpaks[*]}"
+    log "Would remove apps: ${to_remove[*]} (plus: ${extras[*]:-none})"
     pause; return
   fi
 
-  if DEBIAN_FRONTEND=noninteractive apt-get purge -y "${to_remove[@]}"; then
-    ok "Removed: ${to_remove[*]}"
-    log "Purged packages: ${to_remove[*]} (plus: ${extras[*]:-none})"
-  else
-    err "apt-get purge failed (see output above)."
-    log "FAILED to purge packages: ${to_remove[*]}"
+  if (( ${#debs[@]} )); then
+    if DEBIAN_FRONTEND=noninteractive apt-get purge -y "${debs[@]}"; then
+      ok "Removed: ${debs[*]}"
+      log "Purged packages: ${debs[*]} (plus: ${extras[*]:-none})"
+    else
+      err "apt-get purge failed (see output above)."
+      log "FAILED to purge packages: ${debs[*]}"
+    fi
   fi
+  for p in "${snaps[@]}"; do
+    snap remove --purge "$p" && { ok "Removed snap $p"; log "Removed snap $p"; }
+  done
+  for p in "${flatpaks[@]}"; do
+    flatpak uninstall -y --noninteractive --system "$p" && { ok "Removed flatpak $p"; log "Removed flatpak $p"; }
+  done
   echo
   pause
 }
 
 # =====================================================================
-#  3) APT repository / pinning check
+#  4) Swipe prohibited files (media, password files, PII)
+# =====================================================================
+MEDIA_EXT=(mp3 mp4 m4a m4v wav flac ogg oga opus aac wma avi mkv mov wmv flv webm mpg mpeg)
+IMAGE_EXT=(jpg jpeg png gif bmp)
+FILE_SCAN_DIRS=(/home /root /opt /srv /var/www /tmp /var/tmp /usr/local /media /mnt)
+FILE_PRUNE=('*/.cache' '*/.mozilla' '*/.config' '*/.local/share/icons' '*/.local/share/flatpak'
+            '*/.thunderbird' '*/snap' /usr/local/lib /usr/local/share "$BACKUP_DIR")
+
+find_bad_files() {
+  local -a dirs=() prune=() media=() images=()
+  local d e
+  for d in "${FILE_SCAN_DIRS[@]}"; do [[ -d $d ]] && dirs+=("$d"); done
+  (( ${#dirs[@]} )) || return
+  for e in "${FILE_PRUNE[@]}"; do prune+=(-o -path "$e"); done
+  for e in "${MEDIA_EXT[@]}"; do media+=(-o -iname "*.$e"); done
+  for e in "${IMAGE_EXT[@]}"; do images+=(-o -iname "*.$e"); done
+
+  {
+    find "${dirs[@]}" -xdev \( "${prune[@]:1}" \) -prune -o -type f \( "${media[@]:1}" \) \
+      -printf "%p${SEP}Music / video file\n" 2>/dev/null
+    find "${dirs[@]}" -xdev \( "${prune[@]:1}" \) -prune -o -type f \( -iname '*password*' -o -iname '*passwd*' \
+      -o -iname '*credential*' -o -iname '*creditcard*' -o -iname '*credit_card*' -o -iname '*secret*' \
+      -o -iname '*.kdbx' \) -printf "%p${SEP}File name looks like stored passwords / private data\n" 2>/dev/null
+    find /home /root -xdev \( -path '*/.*' -o -path "$BACKUP_DIR" \) -prune -o -type f -size -2M -print0 2>/dev/null \
+      | xargs -0 -r grep -IlE -i 'password[[:space:]]*[:=]|[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}[- ][0-9]{4}|(^|[^0-9])[0-9]{3}-[0-9]{2}-[0-9]{4}([^0-9]|$)' 2>/dev/null \
+      | sed "s/\$/${SEP}Contains passwords, card numbers or SSN-like numbers/"
+    find /home /root -xdev \( -path '*/.*' -o -path "$BACKUP_DIR" \) -prune -o -type f \( "${images[@]:1}" \) \
+      -printf "%p${SEP}Picture (only remove if clearly not work-related)\n" 2>/dev/null
+  } | awk -F"$SEP" '!seen[$1]++'
+}
+
+label_file() { echo "${1%%"$SEP"*}"; }
+
+draw_file_card() {
+  local path=${1%%"$SEP"*} reason=${1#*"$SEP"} size owner modified type
+  size=$(stat -c %s "$path" 2>/dev/null | numfmt --to=iec 2>/dev/null)
+  owner=$(stat -c %U "$path" 2>/dev/null)
+  modified=$(stat -c %y "$path" 2>/dev/null | cut -d. -f1)
+  type=$(file -b "$path" 2>/dev/null | cut -c1-60)
+
+  card_header "File Swipe" "$2" "$3" "$(basename "$path")"
+  echo "  Path        : $path"
+  echo "  Why flagged : $reason"
+  echo "  Size        : ${size:-?}    Owner: ${owner:-?}"
+  echo "  Modified    : ${modified:-?}"
+  echo "  Type        : ${type:-?}"
+  if [[ $reason == Contains* ]]; then
+    echo
+    echo "  ${DIM}Matching lines:${RESET}"
+    grep -IE -i -m 3 'password[[:space:]]*[:=]|[0-9]{4}[- ][0-9]{4}[- ][0-9]{4}[- ][0-9]{4}|[0-9]{3}-[0-9]{2}-[0-9]{4}' "$path" 2>/dev/null \
+      | cut -c1-70 | sed 's/^/    /'
+  fi
+  echo
+  echo "  ${YELLOW}! Answer forensics questions about files BEFORE removing them.${RESET}"
+  card_footer
+}
+
+swipe_files() {
+  local -a files=() decisions=() to_remove=()
+  local rec path
+  SWIPE_LEFT="REMOVE"; SWIPE_RIGHT="KEEP"
+  clear
+  info "Searching for media, password files and personal data (can take a minute)..."
+  while IFS= read -r rec; do [[ -n $rec ]] && files+=("$rec"); done < <(find_bad_files)
+
+  if (( ${#files[@]} == 0 )); then
+    ok "No suspicious files found."; pause; return
+  fi
+  swipe_engine files decisions draw_file_card label_file
+  review_decisions files decisions to_remove label_file
+  if (( ${#to_remove[@]} == 0 )); then
+    info "Nothing marked for removal."; pause; return
+  fi
+  if ! confirm_yes "Move ${#to_remove[@]} file(s) to the backup folder (removes them from where they are)?"; then
+    info "Cancelled."; pause; return
+  fi
+  for rec in "${to_remove[@]}"; do
+    path=${rec%%"$SEP"*}
+    if [[ $DRY_RUN -eq 1 ]]; then
+      ok "[dry-run] would remove $path"
+    elif stash_file "$path"; then
+      ok "Removed $path"
+    else
+      err "Could not remove $path"
+    fi
+  done
+  [[ $DRY_RUN -eq 0 && -n $BACKUP_SESSION ]] && info "Copies are in $BACKUP_SESSION in case you need one back."
+  echo
+  pause
+}
+
+# =====================================================================
+#  5) APT repository / pinning check
 #     Finds things that lock the system to an old release so it can't update:
 #     old codenames, snapshot/archive mirrors, pin files, Default-Release,
 #     insecure apt options, and held packages.
@@ -782,7 +1269,7 @@ draw_finding_card() {
 }
 
 fix_finding() {
-  local kind file lines reason n
+  local kind file lines reason
   IFS=$SEP read -r kind file lines reason <<< "$1"
   if [[ $DRY_RUN -eq 1 ]]; then
     ok "[dry-run] would fix: $(finding_label "$1")"
@@ -795,8 +1282,7 @@ fix_finding() {
       sed -i "${lines}s/^/# disabled by cp-harden: /" "$file" \
         && ok "Commented out $(finding_label "$1")" ;;
     pref|conf)
-      backup_file "$file"
-      rm -f -- "$file" && ok "Moved $file to $BACKUP_SESSION$file" ;;
+      stash_file "$file" && ok "Moved $file to $BACKUP_SESSION$file" ;;
     hold)
       apt-mark unhold "$file" >/dev/null && ok "Unheld $file" ;;
   esac
@@ -809,6 +1295,7 @@ apt_check() {
   SWIPE_LEFT="DISABLE"; SWIPE_RIGHT="KEEP"
 
   load_release_info
+  clear
   info "Scanning /etc/apt for anything locking this system to an old release..."
   scan_apt
 
@@ -850,11 +1337,735 @@ apt_check() {
 }
 
 # =====================================================================
+#  6) Password & login policy checks
+# =====================================================================
+check_login_defs() {
+  local pair key want cur bad
+  for pair in "PASS_MAX_DAYS:$PASS_MAX" "PASS_MIN_DAYS:$PASS_MIN" "PASS_WARN_AGE:$PASS_WARN"; do
+    key=${pair%%:*}; want=${pair#*:}
+    cur=$(awk -v k="$key" '$1 == k {v = $2} END {print v}' /etc/login.defs 2>/dev/null)
+    bad=0
+    if [[ ! $cur =~ ^[0-9]+$ ]]; then bad=1
+    elif [[ $key == PASS_MAX_DAYS ]] && (( cur > want )); then bad=1
+    elif [[ $key != PASS_MAX_DAYS ]] && (( cur < want )); then bad=1
+    fi
+    (( bad )) && add_issue "Password policy" "$key is ${cur:-not set}" \
+      "/etc/login.defs: $key should be $want."$'\n'"This only applies to NEW users - the next check covers existing ones." \
+      "" "set $key $want in /etc/login.defs" fix_login_defs "$key$SEP$want"
+  done
+}
+fix_login_defs() {
+  local key val
+  IFS=$SEP read -r key val <<< "$1"
+  set_kv /etc/login.defs "$key" "$(printf '%s\t%s' "$key" "$val")"
+}
+
+check_password_aging() {
+  local -a bad=()
+  local u max
+  [[ -r /etc/shadow ]] || return
+  for u in $(human_users); do
+    max=$(awk -F: -v u="$u" '$1 == u {print $5}' /etc/shadow 2>/dev/null)
+    [[ -z $max || ! $max =~ ^[0-9]+$ ]] && max=99999
+    (( max > PASS_MAX )) && bad+=("$u")
+  done
+  (( ${#bad[@]} )) && add_issue "Password policy" "${#bad[@]} user(s) have no password expiry" \
+    "These users' passwords never expire (or expire after more than $PASS_MAX days):"$'\n'"  ${bad[*]}" \
+    "" "run chage -M $PASS_MAX -m $PASS_MIN -W $PASS_WARN for each of them" fix_password_aging "${bad[*]}"
+}
+fix_password_aging() {
+  local u rc=0
+  backup_file /etc/shadow
+  for u in $1; do chage -M "$PASS_MAX" -m "$PASS_MIN" -W "$PASS_WARN" "$u" || rc=1; done
+  return $rc
+}
+
+check_nullok() {
+  local f
+  for f in /etc/pam.d/common-auth /etc/pam.d/common-password; do
+    [[ -f $f ]] || continue
+    grep -Eq '^[[:space:]]*[^#].*[[:space:]]nullok' "$f" && add_issue "Password policy" "nullok in $(basename "$f")" \
+      "$f has 'nullok', which lets accounts with an EMPTY password log in."$'\n\n'"$(grep -n 'nullok' "$f" | grep -v '^[0-9]*:[[:space:]]*#')" \
+      "Any account that really has no password can't log in after this - set passwords first." \
+      "remove nullok from $f" fix_nullok "$f"
+  done
+}
+fix_nullok() {
+  backup_file "$1"
+  sed -i -E '/^[[:space:]]*#/!s/[[:space:]]+nullok(_secure)?\b//g' "$1"
+}
+
+check_pwquality() {
+  local f=/etc/security/pwquality.conf pamline kv k want cur
+  local -a bad=()
+  [[ -f /etc/pam.d/common-password ]] || return
+  if ! grep -Eqs '^[^#]*pam_(pwquality|cracklib)\.so' /etc/pam.d/common-password; then
+    add_issue "Password policy" "No password complexity rules" \
+      "pam_pwquality isn't used in /etc/pam.d/common-password, so any password is accepted." \
+      "" "install libpam-pwquality and set: ${PWQ_WANT[*]}" fix_install_pwquality
+    return
+  fi
+  grep -Eqs '^[^#]*pam_pwquality\.so' /etc/pam.d/common-password || return   # cracklib: leave it
+  for kv in "${PWQ_WANT[@]}"; do
+    k=${kv%%=*}; want=${kv#*=}
+    cur=$(awk -F= -v k="$k" '/^[[:space:]]*#/ {next}
+          {key = $1; gsub(/[[:space:]]/, "", key); if (key == k) {v = $2; gsub(/[[:space:]]/, "", v)}}
+          END {print v}' "$f" 2>/dev/null)
+    if [[ ! $cur =~ ^-?[0-9]+$ ]] || { [[ $k == minlen ]] && (( cur < want )); } || { [[ $k != minlen ]] && (( cur > want )); }; then
+      bad+=("$k is ${cur:-not set} (want $want)")
+    fi
+  done
+  pamline=$(grep -E '^[^#]*pam_pwquality\.so' /etc/pam.d/common-password | head -n 1)
+  [[ $pamline =~ (minlen|[ulod]credit)= ]] && bad+=("the PAM line overrides the settings: $pamline")
+  (( ${#bad[@]} )) && add_issue "Password policy" "Weak password complexity settings" \
+    "$f:"$'\n'"$(printf '  %s\n' "${bad[@]}")" \
+    "" "set ${PWQ_WANT[*]} in $f" fix_pwquality_conf
+}
+fix_install_pwquality() { apt_install libpam-pwquality && fix_pwquality_conf; }
+fix_pwquality_conf() {
+  local kv
+  for kv in "${PWQ_WANT[@]}"; do
+    set_kv /etc/security/pwquality.conf "${kv%%=*}" "${kv%%=*} = ${kv#*=}"
+  done
+  backup_file /etc/pam.d/common-password
+  sed -i -E '/pam_pwquality\.so/ s/[[:space:]]+(minlen|[ulod]credit)=-?[0-9]+//g' /etc/pam.d/common-password
+}
+
+check_pw_history() {
+  local line
+  line=$(grep -E '^[^#]*pam_unix\.so' /etc/pam.d/common-password 2>/dev/null | head -n 1)
+  [[ -z $line ]] && return
+  if [[ ! $line =~ remember=([0-9]+) ]] || (( BASH_REMATCH[1] < 5 )); then
+    add_issue "Password policy" "No password history" \
+      "Users can reuse their old passwords. The pam_unix line in /etc/pam.d/common-password:"$'\n'"  $line" \
+      "" "add remember=5 to that line" fix_pw_history
+  fi
+}
+fix_pw_history() {
+  backup_file /etc/pam.d/common-password
+  [[ -e /etc/security/opasswd ]] || { touch /etc/security/opasswd && chmod 600 /etc/security/opasswd; }
+  sed -i -E '/^[^#]*pam_unix\.so/ { s/[[:space:]]+remember=[0-9]+//; s/[[:space:]]*$/ remember=5/ }' /etc/pam.d/common-password
+}
+
+check_lockout() {
+  [[ -f /etc/pam.d/common-auth ]] || return
+  grep -Eqs '^[^#]*pam_(faillock|tally2)\.so' /etc/pam.d/common-auth && return
+  add_issue "Password policy" "No account lockout" \
+    "Nothing locks an account after too many wrong passwords (pam_faillock isn't set up)." \
+    "A mistake in PAM can lock EVERYONE out, so the script won't edit this for you." \
+    "" fix_manual "set up pam_faillock by hand - see septips/linux/checklist.md section 3 (keep a root terminal open while testing)"
+}
+
+check_empty_passwords() {
+  local u
+  while read -r u; do
+    [[ -z $u ]] && continue
+    add_issue "Accounts" "$u has NO password" \
+      "Anyone can log in as $u without a password." \
+      "If the README gives this user a password, use that one." \
+      "ask you for a new password for $u (runs passwd)" fix_set_password "$u"
+  done < <(awk -F: '$2 == "" {print $1}' /etc/shadow 2>/dev/null)
+}
+fix_set_password() { echo "New password for $1:"; passwd "$1"; }
+
+check_root_locked() {
+  local pw
+  pw=$(awk -F: '$1 == "root" {print $2}' /etc/shadow 2>/dev/null)
+  [[ -z $pw && ! -r /etc/shadow ]] && return
+  [[ $pw == '!'* || $pw == '*'* ]] && return
+  if [[ -n ${SUDO_USER:-} ]]; then
+    add_issue "Accounts" "root account can log in" \
+      "root has a usable password. Admins should use sudo instead." \
+      "Make sure your own account can use sudo before locking root (you ran this with sudo, so it can)." \
+      "lock root's password (passwd -l root)" fix_lock_root
+  else
+    add_issue "Accounts" "root account can log in" "root has a usable password." "" \
+      "" fix_manual "log in as an admin user, check 'sudo -v' works, then run: sudo passwd -l root"
+  fi
+}
+fix_lock_root() { passwd -l root >/dev/null; }
+
+lightdm_guest_setting() {
+  lightdm_files | xargs -r grep -hE '^[[:space:]]*allow-guest[[:space:]]*=' 2>/dev/null | tail -n 1 | cut -d= -f2 | tr -d '[:space:]'
+}
+
+lightdm_files() {
+  local f
+  for f in /usr/share/lightdm/lightdm.conf.d/*.conf /etc/lightdm/lightdm.conf.d/*.conf /etc/lightdm/lightdm.conf; do
+    [[ -f $f ]] && echo "$f"
+  done
+}
+
+check_login_screen() {
+  local last f n line
+  if [[ -d /etc/lightdm ]]; then
+    last=$(lightdm_guest_setting)
+    [[ ${last,,} != false ]] && add_issue "Accounts" "Guest login allowed" \
+      "LightDM allow-guest is '${last:-not set (defaults to allowed)}'." \
+      "Takes effect after a reboot / log out - don't restart lightdm while logged in." \
+      "set allow-guest=false in /etc/lightdm/lightdm.conf" fix_guest
+    while IFS=: read -r f n line; do
+      [[ -z $f ]] && continue
+      add_issue "Accounts" "Automatic login is on" \
+        "File: $f"$'\n'"Line $n: $line"$'\n\n'"The computer logs someone in without a password at boot." \
+        "" "comment out this line" fix_comment "$f$SEP$n"
+    done < <(lightdm_files | xargs -r grep -HnE '^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*[^[:space:]]' 2>/dev/null)
+  fi
+  f=/etc/gdm3/custom.conf
+  if [[ -f $f ]] && grep -Eqi '^[[:space:]]*(AutomaticLoginEnable|TimedLoginEnable)[[:space:]]*=[[:space:]]*true' "$f"; then
+    add_issue "Accounts" "Automatic login is on (GDM)" \
+      "$f:"$'\n'"$(grep -Ei '^[[:space:]]*(AutomaticLogin|TimedLogin)' "$f")" \
+      "" "set AutomaticLoginEnable and TimedLoginEnable to false" fix_gdm_autologin
+  fi
+}
+fix_guest() {
+  local f
+  while read -r f; do
+    if grep -Eqi '^[[:space:]]*allow-guest[[:space:]]*=[[:space:]]*true' "$f"; then
+      backup_file "$f"
+      sed -i -E 's/^([[:space:]]*allow-guest[[:space:]]*=[[:space:]]*)true/\1false/I' "$f"
+    fi
+  done < <(lightdm_files)
+  local now
+  now=$(lightdm_guest_setting)
+  if [[ ${now,,} != false ]]; then
+    backup_file /etc/lightdm/lightdm.conf
+    printf '\n[Seat:*]\nallow-guest=false\n' >> /etc/lightdm/lightdm.conf
+  fi
+}
+fix_gdm_autologin() {
+  backup_file /etc/gdm3/custom.conf
+  sed -i -E 's/^([[:space:]]*(AutomaticLoginEnable|TimedLoginEnable)[[:space:]]*=[[:space:]]*).*/\1false/I' /etc/gdm3/custom.conf
+}
+
+POLICY_CHECKS=(check_empty_passwords check_root_locked check_login_screen check_login_defs
+               check_password_aging check_nullok check_pwquality check_pw_history check_lockout)
+
+# =====================================================================
+#  7) Firewall, updates & kernel checks
+# =====================================================================
+check_pending_updates() {
+  local count fresh
+  count=$(apt list --upgradable 2>/dev/null | grep -c 'upgradable from')
+  fresh=$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -mmin -1440 2>/dev/null | head -n 1)
+  if (( count > 0 )) || [[ -z $fresh ]]; then
+    add_issue "Updates" "Updates not installed" \
+      "$count package(s) can be upgraded$([[ -z $fresh ]] && echo " - and the package lists are over a day old, so probably more")." \
+      "Run the APT repo check first if updates fail. This can take 10+ minutes." \
+      "run apt-get update && apt-get upgrade" fix_updates
+  fi
+}
+fix_updates() {
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold upgrade
+}
+
+check_auto_updates() {
+  local dump upl uu
+  dump=$(apt-config dump 2>/dev/null)
+  upl=$(sed -n 's/^APT::Periodic::Update-Package-Lists "\(.*\)";$/\1/p' <<< "$dump" | tail -n 1)
+  uu=$(sed -n 's/^APT::Periodic::Unattended-Upgrade "\(.*\)";$/\1/p' <<< "$dump" | tail -n 1)
+  if [[ $upl != 1 || $uu != 1 ]] || ! pkg_installed unattended-upgrades; then
+    add_issue "Updates" "Automatic updates are off" \
+      "Update-Package-Lists = ${upl:-not set}, Unattended-Upgrade = ${uu:-not set} (both should be 1)."$'\n'"unattended-upgrades installed: $(pkg_installed unattended-upgrades && echo yes || echo no)" \
+      "On Mint, ALSO turn on Update Manager > Edit > Preferences > Automation."$'\n'"In the GUI: Software & Updates > Updates > check daily, install security updates automatically." \
+      "install unattended-upgrades and set both to 1 in /etc/apt/apt.conf.d/20auto-upgrades" fix_auto_updates
+  fi
+}
+fix_auto_updates() {
+  local f g=/etc/apt/apt.conf.d/20auto-upgrades
+  pkg_installed unattended-upgrades || apt_install unattended-upgrades || return 1
+  for f in /etc/apt/apt.conf /etc/apt/apt.conf.d/*; do
+    [[ -f $f && $f != "$g" ]] || continue
+    if grep -Eq '^[[:space:]]*APT::Periodic::(Update-Package-Lists|Unattended-Upgrade)' "$f"; then
+      backup_file "$f"
+      sed -i -E 's#^([[:space:]]*APT::Periodic::(Update-Package-Lists|Unattended-Upgrade))#// disabled by cp-harden: \1#' "$f"
+    fi
+  done
+  backup_file "$g"
+  printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > "$g"
+}
+
+check_ufw() {
+  local status
+  if ! command -v ufw >/dev/null 2>&1; then
+    add_issue "Firewall" "Firewall (ufw) is not installed" "No ufw on this system." \
+      "If SSH or a web server is required, the script will ask before blocking it." \
+      "install ufw, deny incoming, allow outgoing, logging on, enable" fix_ufw
+    return
+  fi
+  status=$(ufw status verbose 2>/dev/null)
+  local -a bad=()
+  grep -q 'Status: active' <<< "$status" || bad+=("Firewall is OFF")
+  grep -q 'allow (incoming)' <<< "$status" && bad+=("Default policy ALLOWS all incoming traffic")
+  grep -q 'Logging: off' <<< "$status" && bad+=("Logging is off")
+  (( ${#bad[@]} )) && add_issue "Firewall" "Firewall not set up" \
+    "$(printf '%s\n' "${bad[@]}")" \
+    "If SSH or a web server is required, the script will ask before blocking it." \
+    "deny incoming, allow outgoing, logging on, enable ufw" fix_ufw
+}
+fix_ufw() {
+  local a svc
+  command -v ufw >/dev/null 2>&1 || apt_install ufw || return 1
+  if systemctl is-active -q ssh 2>/dev/null || systemctl is-active -q sshd 2>/dev/null; then
+    read -rp "SSH is running. Allow SSH through the firewall? (yes if the README needs SSH) [Y/n] " a
+    [[ $a == [nN]* ]] || ufw allow 22/tcp >/dev/null
+  fi
+  for svc in apache2 nginx lighttpd; do
+    if systemctl is-active -q "$svc" 2>/dev/null; then
+      read -rp "$svc is running. Allow web traffic (80/443)? (yes if the README needs it) [Y/n] " a
+      [[ $a == [nN]* ]] || { ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; }
+      break
+    fi
+  done
+  ufw default deny incoming && ufw default allow outgoing && ufw logging on && ufw --force enable
+}
+
+SYSCTL_WANT=(
+  net.ipv4.tcp_syncookies=1
+  net.ipv4.conf.all.accept_redirects=0
+  net.ipv4.conf.default.accept_redirects=0
+  net.ipv4.conf.all.secure_redirects=0
+  net.ipv4.conf.all.send_redirects=0
+  net.ipv4.conf.default.send_redirects=0
+  net.ipv4.conf.all.accept_source_route=0
+  net.ipv4.conf.default.accept_source_route=0
+  net.ipv4.conf.all.rp_filter=1
+  net.ipv4.conf.all.log_martians=1
+  net.ipv4.icmp_echo_ignore_broadcasts=1
+  net.ipv6.conf.all.accept_redirects=0
+  kernel.randomize_va_space=2
+  fs.suid_dumpable=0
+  fs.protected_hardlinks=1
+  fs.protected_symlinks=1
+)
+
+# sysctl_problems key=value...  -> prints one line per key that is wrong now or set wrong in a file
+sysctl_problems() {
+  local kv k v cur f fv
+  for kv in "$@"; do
+    k=${kv%%=*}; v=${kv#*=}
+    cur=$(sysctl -n "$k" 2>/dev/null | tr -d '[:space:]')
+    [[ -z $cur ]] && continue
+    if [[ $cur != "$v" ]]; then
+      echo "$k = $cur (should be $v)"
+      continue
+    fi
+    for f in /etc/sysctl.conf /etc/sysctl.d/*.conf; do
+      [[ -f $f ]] || continue
+      fv=$(grep -E "^[[:space:]]*${k//./\\.}[[:space:]]*=" "$f" 2>/dev/null | tail -n 1 | cut -d= -f2 | tr -d '[:space:]')
+      [[ -n $fv && $fv != "$v" ]] && { echo "$k = $fv in $f (applies after reboot, should be $v)"; break; }
+    done
+  done
+}
+check_sysctl() {
+  local problems
+  problems=$(sysctl_problems "${SYSCTL_WANT[@]}")
+  [[ -n $problems ]] && add_issue "Kernel" "$(wc -l <<< "$problems") kernel network/security setting(s)" \
+    "$problems" "" "set them in /etc/sysctl.conf and apply now" fix_sysctl "${SYSCTL_WANT[*]}"
+  problems=$(sysctl_problems net.ipv4.ip_forward=0)
+  [[ -n $problems ]] && add_issue "Kernel" "IP forwarding is on" \
+    "$problems"$'\n'"The computer is acting like a router." \
+    "Keep it on ONLY if the README says this machine is a router / VPN / Docker host." \
+    "set net.ipv4.ip_forward = 0" fix_sysctl "net.ipv4.ip_forward=0"
+}
+fix_sysctl() {
+  local kv k v f
+  for kv in $1; do
+    k=${kv%%=*}; v=${kv#*=}
+    for f in /etc/sysctl.d/*.conf; do
+      [[ -f $f && ! -L $f ]] || continue
+      if grep -Eq "^[[:space:]]*${k//./\\.}[[:space:]]*=" "$f"; then
+        backup_file "$f"
+        sed -i -E "s/^([[:space:]]*${k//./\\.}[[:space:]]*=)/# disabled by cp-harden: \1/" "$f"
+      fi
+    done
+    set_kv /etc/sysctl.conf "$k" "$k = $v"
+    sysctl -w "$k=$v" >/dev/null 2>&1 || warn "Couldn't apply $k right now (it will apply after a reboot)"
+  done
+}
+
+check_apparmor() {
+  if command -v aa-enabled >/dev/null 2>&1 && aa-enabled -q 2>/dev/null; then return; fi
+  add_issue "System" "AppArmor is not running" \
+    "AppArmor limits what programs can do if they get hacked." \
+    "" "install apparmor and enable its service" fix_apparmor
+}
+fix_apparmor() {
+  pkg_installed apparmor || apt_install apparmor apparmor-utils || return 1
+  systemctl enable --now apparmor
+}
+
+check_auditd() {
+  pkg_installed auditd && systemctl is-active -q auditd 2>/dev/null && return
+  add_issue "System" "auditd is not running" \
+    "auditd records security events (logins, sudo use, file changes)." \
+    "" "install auditd and enable it" fix_auditd
+}
+fix_auditd() {
+  pkg_installed auditd || apt_install auditd || return 1
+  systemctl enable --now auditd
+}
+
+check_ctrl_alt_del() {
+  [[ $(systemctl is-enabled ctrl-alt-del.target 2>/dev/null) == masked ]] && return
+  add_issue "System" "Ctrl+Alt+Del reboots the computer" \
+    "Anyone at the keyboard can reboot without logging in." \
+    "" "mask ctrl-alt-del.target" fix_ctrl_alt_del
+}
+fix_ctrl_alt_del() { systemctl mask ctrl-alt-del.target >/dev/null 2>&1; }
+
+SYSTEM_CHECKS=(check_pending_updates check_auto_updates check_ufw check_sysctl
+               check_apparmor check_auditd check_ctrl_alt_del)
+
+# =====================================================================
+#  8) Services & SSH checks
+# =====================================================================
+RISKY_SERVICES=(
+  "apache2|Apache web server" "nginx|nginx web server" "lighttpd|lighttpd web server"
+  "vsftpd|FTP server" "pure-ftpd|FTP server" "proftpd|FTP server" "tftpd-hpa|TFTP server"
+  "xinetd|Legacy super-server (telnet/ftp)" "inetd|Legacy super-server (telnet/ftp)"
+  "openbsd-inetd|Legacy super-server (telnet/ftp)"
+  "smbd|Samba file sharing" "nmbd|Samba NetBIOS" "nfs-server|NFS file sharing" "rpcbind|RPC (used by NFS)"
+  "snmpd|SNMP agent" "rsync|rsync file-copy server" "squid|Proxy server"
+  "postfix|Mail server" "exim4|Mail server" "sendmail|Mail server" "dovecot|Mail (IMAP/POP3) server"
+  "bind9|DNS server" "named|DNS server" "isc-dhcp-server|DHCP server"
+  "mysql|Database server" "mariadb|Database server" "postgresql|Database server"
+  "x11vnc|VNC remote desktop" "xrdp|RDP remote desktop" "vncserver-x11-serviced|VNC remote desktop"
+  "cups|Printing service" "cups-browsed|Printer discovery" "avahi-daemon|Network discovery (zeroconf)"
+)
+
+check_risky_services() {
+  local entry unit desc
+  for entry in "${RISKY_SERVICES[@]}"; do
+    unit=${entry%%|*}; desc=${entry#*|}
+    systemctl is-active -q "$unit" 2>/dev/null || continue
+    add_issue "Services" "$unit is running" \
+      "$desc"$'\n'"Enabled at boot: $(systemctl is-enabled "$unit" 2>/dev/null)" \
+      "Check the README - if this is a required service, KEEP it and secure it instead." \
+      "stop it and disable it at boot (systemctl disable --now $unit)" fix_disable_unit "$unit"
+  done
+}
+
+# lowercase name from 'sshd -T' | proper name | wanted value | rule (eq / max)
+SSH_WANT=(
+  "permitrootlogin|PermitRootLogin|no|eq"
+  "permitemptypasswords|PermitEmptyPasswords|no|eq"
+  "x11forwarding|X11Forwarding|no|eq"
+  "hostbasedauthentication|HostbasedAuthentication|no|eq"
+  "ignorerhosts|IgnoreRhosts|yes|eq"
+  "permituserenvironment|PermitUserEnvironment|no|eq"
+  "maxauthtries|MaxAuthTries|3|max"
+  "logingracetime|LoginGraceTime|60|max"
+)
+
+check_ssh_config() {
+  local sshd=/usr/sbin/sshd cfg entry low name want rule cur
+  local -a bad=() fixes=()
+  [[ -x $sshd && $EUID -eq 0 ]] || return
+  [[ -d /run/sshd ]] || mkdir -p /run/sshd 2>/dev/null
+  if ! cfg=$("$sshd" -T 2>/dev/null); then
+    add_issue "SSH" "Couldn't read the SSH config" "'sshd -T' failed - the config may have an error." "" \
+      "" fix_manual "run 'sudo sshd -t' to see the error in /etc/ssh/sshd_config"
+    return
+  fi
+  for entry in "${SSH_WANT[@]}"; do
+    IFS='|' read -r low name want rule <<< "$entry"
+    cur=$(awk -v k="$low" '$1 == k {print $2; exit}' <<< "$cfg")
+    [[ -z $cur ]] && continue
+    if [[ $rule == eq && ${cur,,} != "$want" ]] || [[ $rule == max && $cur =~ ^[0-9]+$ && $cur -gt $want ]]; then
+      bad+=("$name is $cur (should be $want)")
+      fixes+=("$name $want")
+    fi
+  done
+  (( ${#bad[@]} )) && add_issue "SSH" "${#bad[@]} insecure SSH setting(s)" \
+    "$(printf '%s\n' "${bad[@]}")" \
+    "If SSH isn't required at all, removing openssh-server (App Swipe) is better."$'\n'"PasswordAuthentication is left alone - change it only if the README says keys only." \
+    "update /etc/ssh/sshd_config, check it with sshd -t, restart ssh" fix_ssh "$(printf '%s\n' "${fixes[@]}")"
+}
+fix_ssh() {
+  local pair key f g found
+  local -a files=(/etc/ssh/sshd_config)
+  for g in /etc/ssh/sshd_config.d/*.conf; do [[ -f $g ]] && files+=("$g"); done
+  for f in "${files[@]}"; do backup_file "$f"; done
+  while IFS= read -r pair; do
+    [[ -z $pair ]] && continue
+    key=${pair%% *}; found=0
+    for f in "${files[@]}"; do
+      if grep -Eiq "^[[:space:]]*${key}[[:space:]]" "$f"; then
+        sed -i -E "s/^[[:space:]]*${key}[[:space:]].*/${pair}/I" "$f"
+        found=1
+      fi
+    done
+    # sshd uses the FIRST value it sees, so new settings go at the top
+    (( found )) || sed -i "1i ${pair}" /etc/ssh/sshd_config
+  done <<< "$1"
+  if ! /usr/sbin/sshd -t; then
+    err "sshd -t found a problem - putting the old config back"
+    for f in "${files[@]}"; do restore_file "$f"; done
+    return 1
+  fi
+  if systemctl is-active -q ssh 2>/dev/null; then systemctl restart ssh; fi
+  return 0
+}
+
+check_authorized_keys() {
+  local entry user home f keys
+  while IFS= read -r entry; do
+    user=${entry%%:*}; home=${entry#*:}
+    for f in "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2"; do
+      [[ -s $f ]] || continue
+      keys=$(grep -Ev '^[[:space:]]*(#|$)' "$f" | awk '{print "  " $1 "  ..." substr($2, length($2) - 11) "  " $3}')
+      [[ -z $keys ]] && continue
+      add_issue "SSH" "SSH keys for $user" \
+        "File: $f"$'\n'"$(wc -l <<< "$keys") key(s) let someone log in as $user without a password:"$'\n'"$keys" \
+        "Keep it only if the README says this user logs in with a key." \
+        "move the file to the backup folder" fix_stash "$f"
+    done
+  done < <(user_homes)
+}
+
+SERVICE_CHECKS=(check_risky_services check_ssh_config check_authorized_keys)
+
+# =====================================================================
+#  9) Backdoors & permissions checks
+# =====================================================================
+check_cron() {
+  local f n line content
+  build_owned_cache
+  for f in /var/spool/cron/crontabs/*; do
+    [[ -f $f ]] || continue
+    content=$(grep -Ev '^[[:space:]]*(#|$)' "$f")
+    [[ -z $content ]] && continue
+    add_issue "Backdoors" "Crontab for user $(basename "$f")" \
+      "Scheduled commands that run as $(basename "$f"):"$'\n'"$content" \
+      "Keep it if the README mentions this scheduled task." \
+      "move this crontab to the backup folder" fix_stash "$f"
+  done
+  if [[ -f /etc/crontab ]]; then
+    n=0
+    while IFS= read -r line || [[ -n $line ]]; do
+      ((n++))
+      [[ $line =~ ^[[:space:]]*(#|$) || $line =~ ^[A-Za-z_]+= || $line == *run-parts* ]] && continue
+      add_issue "Backdoors" "Extra line in /etc/crontab" \
+        "Line $n: $line" "Keep it if the README mentions this scheduled task." \
+        "comment out this line" fix_comment "/etc/crontab$SEP$n"
+    done < /etc/crontab
+  fi
+  while IFS= read -r f; do
+    [[ -z $f || $(basename "$f") == .placeholder ]] && continue
+    add_issue "Backdoors" "Unknown cron job $(basename "$f")" \
+      "File: $f (not from any installed package)"$'\n\n'"$(grep -Ev '^[[:space:]]*(#|$)' "$f" | head -n 10)" \
+      "Keep it if the README mentions this scheduled task." \
+      "move it to the backup folder" fix_stash "$f"
+  done < <(find /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly /etc/cron.yearly \
+             -maxdepth 1 -type f 2>/dev/null | filter_unowned)
+}
+
+check_systemd_units() {
+  local f unit state
+  build_owned_cache
+  while IFS= read -r f; do
+    [[ -z $f ]] && continue
+    unit=$(basename "$f")
+    [[ $unit == snap.* || $unit == snap-* ]] && continue
+    state="$(systemctl is-enabled "$unit" 2>/dev/null), $(systemctl is-active "$unit" 2>/dev/null)"
+    add_issue "Backdoors" "Unknown service $unit" \
+      "File: $f (not from any installed package)"$'\n'"State: $state"$'\n\n'"$(grep -E '^(Description|ExecStart|ExecStartPre|User|OnCalendar|ListenStream)=' "$f" | head -n 8)" \
+      "Keep it if the README mentions this service / it's part of the required setup." \
+      "stop and disable it, then move the file to the backup folder" fix_unit "$f"
+  done < <(find /etc/systemd/system /etc/systemd/user /usr/lib/systemd/system /usr/lib/systemd/user \
+             /usr/local/lib/systemd/system -maxdepth 1 -type f \
+             \( -name '*.service' -o -name '*.timer' -o -name '*.socket' -o -name '*.path' \) 2>/dev/null \
+           | xargs -r readlink -f | sort -u | filter_unowned)
+}
+fix_unit() {
+  local unit
+  unit=$(basename "$1")
+  systemctl disable --now "$unit" >/dev/null 2>&1
+  stash_file "$1" && systemctl daemon-reload
+}
+
+check_rc_local() {
+  local content
+  [[ -f /etc/rc.local ]] || return
+  content=$(grep -Ev '^[[:space:]]*(#|$|exit 0)' /etc/rc.local)
+  [[ -z $content ]] && return
+  add_issue "Backdoors" "/etc/rc.local runs commands at boot" "$content" "" \
+    "move /etc/rc.local to the backup folder" fix_stash /etc/rc.local
+}
+
+check_ld_preload() {
+  [[ -s /etc/ld.so.preload ]] || return
+  add_issue "Backdoors" "/etc/ld.so.preload is set" \
+    "This loads a library into EVERY program (a common rootkit trick):"$'\n'"$(cat /etc/ld.so.preload)" \
+    "" "move /etc/ld.so.preload to the backup folder" fix_stash /etc/ld.so.preload
+}
+
+check_hosts() {
+  local n=0 line
+  [[ -f /etc/hosts ]] || return
+  while IFS= read -r line || [[ -n $line ]]; do
+    ((n++))
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ $line =~ ^[[:space:]]*(127\.0\.0\.1|127\.0\.1\.1|::1|fe00::[0-9]*|ff0[0-9]::[0-9]*)[[:space:]] ]] && continue
+    add_issue "Backdoors" "Extra entry in /etc/hosts" \
+      "Line $n: $line"$'\n\n'"This sends those names to that IP address (can block updates or fake websites)." \
+      "Keep it if the README needs it (e.g. a local server name)." \
+      "comment out this line" fix_comment "/etc/hosts$SEP$n"
+  done < /etc/hosts
+}
+
+SHELL_SUSPICIOUS='(^|[^[:alnum:]_])(nc|ncat|netcat|socat)([^[:alnum:]_]|$)|/dev/(tcp|udp)/|base64 +(-d|--decode)|(curl|wget)[^|]*\|[[:space:]]*(ba|z|da)?sh|LD_PRELOAD|python[0-9.]* +-c|perl +-e|mkfifo'
+DEFAULT_ALIASES=" ls grep fgrep egrep ll la l alert dir vdir "
+
+check_shell_rc() {
+  local f n line name entry home g
+  local -a files=(/etc/bash.bashrc /etc/profile /etc/environment /etc/zsh/zshrc)
+  build_owned_cache
+  while IFS= read -r g; do files+=("$g"); done < <(find /etc/profile.d -maxdepth 1 -type f 2>/dev/null | filter_unowned)
+  while IFS= read -r entry; do
+    home=${entry#*:}
+    for g in .bashrc .bash_aliases .profile .bash_profile .bash_login .bash_logout .zshrc; do files+=("$home/$g"); done
+  done < <(user_homes)
+
+  for f in "${files[@]}"; do
+    [[ -f $f ]] || continue
+    while IFS=: read -r n line; do
+      [[ -z $n ]] && continue
+      add_issue "Backdoors" "Suspicious command in $(basename "$f")" \
+        "File: $f"$'\n'"Line $n: $line" \
+        "Runs every time someone opens a terminal / logs in." \
+        "comment out this line" fix_comment "$f$SEP$n"
+    done < <(grep -nE "$SHELL_SUSPICIOUS" "$f" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*#')
+    while IFS=: read -r n line; do
+      [[ -z $n ]] && continue
+      name=$(sed -E 's/^[[:space:]]*alias[[:space:]]+([^=]+)=.*/\1/' <<< "$line")
+      [[ $DEFAULT_ALIASES == *" $name "* ]] && continue
+      add_issue "Backdoors" "Alias '$name' in $(basename "$f")" \
+        "File: $f"$'\n'"Line $n: $line"$'\n\n'"Aliases can make normal commands (sudo, ls, apt...) do something else." \
+        "" "comment out this line" fix_comment "$f$SEP$n"
+    done < <(grep -nE '^[[:space:]]*alias[[:space:]]+[^=]+=' "$f" 2>/dev/null)
+  done
+}
+
+GTFO_SUID=" bash sh dash zsh ksh csh fish find vim vim.basic vim.tiny vi nano less more cp mv python python2 python3 perl ruby php lua node awk gawk mawk tar zip unzip env tee nc nc.traditional nc.openbsd ncat netcat socat wget curl git docker head tail cat base64 dd chmod chown openssl xxd strace gdb taskset nice timeout busybox nmap rsync sed ed "
+
+check_suid() {
+  local f owned why
+  build_owned_cache
+  owned=$(find / -xdev -type f -perm -4000 2>/dev/null | sort)
+  [[ -z $owned ]] && return
+  local unowned
+  unowned=$(filter_unowned <<< "$owned")
+  while IFS= read -r f; do
+    [[ -z $f ]] && continue
+    why=""
+    grep -qxF "$f" <<< "$unowned" && why="Not from any installed package - probably planted."
+    [[ $GTFO_SUID == *" $(basename "$f") "* ]] && why+="${why:+ }$(basename "$f") with SUID lets any user become root."
+    [[ -z $why ]] && continue
+    add_issue "Backdoors" "SUID on $(basename "$f")" \
+      "File: $f"$'\n'"$(ls -l "$f")"$'\n\n'"$why" \
+      "" "remove the SUID bit (chmod u-s)" fix_suid "$f"
+  done <<< "$owned"
+}
+fix_suid() { chmod u-s "$1"; }
+
+BAD_PORTS=" 1234 1337 4444 4445 5555 6666 6667 9001 12345 31337 54321 "
+SUSPICIOUS_PROCS='^(nc|nc\.traditional|nc\.openbsd|netcat|ncat|socat|python[0-9.]*|perl|ruby|php[0-9.]*|bash|sh|dash|zsh|busybox|telnetd|in\.telnetd)$'
+
+check_listeners() {
+  local netid state local_addr proc name pid port exe why
+  local -A seen=()
+  command -v ss >/dev/null 2>&1 || return
+  build_owned_cache
+  while read -r netid state _ _ local_addr _ proc; do
+    name=$(sed -nE 's/.*\(\("([^"]+)",pid=([0-9]+).*/\1/p' <<< "$proc")
+    pid=$(sed -nE 's/.*\(\("([^"]+)",pid=([0-9]+).*/\2/p' <<< "$proc")
+    [[ -z $pid || -n ${seen[$pid]:-} ]] && continue
+    port=${local_addr##*:}
+    exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null)
+    why=""
+    [[ $name =~ $SUSPICIOUS_PROCS ]] && why="'$name' listening on the network is a classic backdoor / reverse shell."
+    [[ $BAD_PORTS == *" $port "* ]] && why+="${why:+ }Port $port is commonly used by backdoors."
+    [[ -n $exe && $exe != /snap/* && -n $(filter_unowned <<< "$exe") ]] && why+="${why:+ }Program isn't from any installed package."
+    [[ -z $why ]] && continue
+    seen[$pid]=1
+    add_issue "Backdoors" "$name listening on port $port" \
+      "$netid $local_addr  (pid $pid)"$'\n'"Program : ${exe:-?}"$'\n'"Command : $(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-80)"$'\n'"Parent  : $(ps -o args= -p "$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')" 2>/dev/null | cut -c1-80)"$'\n\n'"$why" \
+      "Killing it only stops it until it's started again - also check cron, services and rc.local." \
+      "kill process $pid" fix_kill "$pid"
+  done < <(ss -Htulpn 2>/dev/null)
+}
+fix_kill() {
+  kill "$1" 2>/dev/null
+  sleep 1
+  kill -0 "$1" 2>/dev/null && kill -9 "$1" 2>/dev/null
+  ! kill -0 "$1" 2>/dev/null
+}
+
+check_world_writable() {
+  local f
+  while IFS= read -r f; do
+    [[ -z $f ]] && continue
+    add_issue "Permissions" "Anyone can edit $(basename "$f")" \
+      "File: $f"$'\n'"$(ls -l "$f")"$'\n\n'"Any user can change this system file." \
+      "" "remove write permission for others (chmod o-w)" fix_chmod_ow "$f"
+  done < <(find /etc /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin /usr/lib/systemd -xdev -type f -perm -0002 2>/dev/null | head -n 30)
+}
+
+# path | max mode | owner | group
+FILE_PERMS=(
+  "/etc/passwd|644|root|root"
+  "/etc/group|644|root|root"
+  "/etc/shadow|640|root|shadow"
+  "/etc/gshadow|640|root|shadow"
+  "/etc/sudoers|440|root|root"
+  "/boot/grub/grub.cfg|600|root|root"
+)
+check_file_perms() {
+  local entry path mode owner group cur cur_owner cur_group
+  for entry in "${FILE_PERMS[@]}"; do
+    IFS='|' read -r path mode owner group <<< "$entry"
+    [[ -e $path ]] || continue
+    read -r cur cur_owner cur_group < <(stat -c '%a %U %G' "$path")
+    getent group "$group" >/dev/null || group=root
+    if (( (8#$cur & ~8#$mode) != 0 )) || [[ $cur_owner != "$owner" || $cur_group != "$group" ]]; then
+      add_issue "Permissions" "Wrong permissions on $path" \
+        "Now      : $cur $cur_owner:$cur_group"$'\n'"Should be: $mode $owner:$group" \
+        "" "chmod $mode and chown $owner:$group" fix_perms "$path$SEP$mode$SEP$owner$SEP$group"
+    fi
+  done
+  local entry2 user home
+  while IFS= read -r entry2; do
+    user=${entry2%%:*}; home=${entry2#*:}
+    [[ -d $home ]] || continue
+    cur=$(stat -c '%a' "$home")
+    if (( (8#$cur & 8#022) != 0 )); then
+      add_issue "Permissions" "Others can write in $user's home" \
+        "$home is $cur - other users can add or delete files in it." \
+        "" "chmod go-w $home" fix_chmod_gow "$home"
+    fi
+  done < <(user_homes)
+}
+fix_perms() {
+  local path mode owner group
+  IFS=$SEP read -r path mode owner group <<< "$1"
+  chmod "$mode" "$path" && chown "$owner:$group" "$path"
+}
+fix_chmod_gow() { chmod go-w "$1"; }
+
+BACKDOOR_CHECKS=(check_listeners check_cron check_systemd_units check_rc_local check_ld_preload
+                 check_shell_rc check_hosts check_suid check_world_writable check_file_perms)
+
+# =====================================================================
 #  Other menu options
 # =====================================================================
-coming_soon() {
-  info "This feature hasn't been written yet."
-  pause
+policy_audit()   { run_audit "Password & login policy" "${POLICY_CHECKS[@]}"; }
+system_audit()   { run_audit "Firewall, updates & kernel" "${SYSTEM_CHECKS[@]}"; }
+service_audit()  { run_audit "Services & SSH" "${SERVICE_CHECKS[@]}"; }
+backdoor_audit() { run_audit "Backdoors & permissions" "${BACKDOOR_CHECKS[@]}"; }
+all_audits() {
+  run_audit "All checks" "${POLICY_CHECKS[@]}" "${SERVICE_CHECKS[@]}" "${BACKDOOR_CHECKS[@]}" "${SYSTEM_CHECKS[@]}"
 }
 
 view_log() {
@@ -874,24 +2085,28 @@ view_log() {
 # =====================================================================
 MENU_LABELS=(
   "Swipe users (keep / remove)"
-  "Swipe installed apps (FTP, games, torrents, hacking tools...)"
+  "Swipe admins + check sudoers"
+  "Swipe installed apps (FTP, games, torrents, hacking tools, snaps...)"
+  "Swipe prohibited files (music, video, password lists, personal data)"
   "Check APT repos (old/locked repositories, pins, holds)"
-  "Swipe admins (sudo group)        ${DIM}[coming soon]${RESET}"
-  "Password & lockout policy        ${DIM}[coming soon]${RESET}"
-  "Firewall (ufw)                   ${DIM}[coming soon]${RESET}"
-  "Updates                          ${DIM}[coming soon]${RESET}"
-  "SSH hardening                    ${DIM}[coming soon]${RESET}"
+  "Password & login policy"
+  "Firewall, updates & kernel settings"
+  "Services & SSH"
+  "Backdoors & permissions (cron, services, SUID, aliases, listeners)"
+  "Run all checks (6-9)"
   "View log"
 )
 MENU_FUNCS=(
   swipe_users
+  swipe_admins
   swipe_apps
+  swipe_files
   apt_check
-  coming_soon
-  coming_soon
-  coming_soon
-  coming_soon
-  coming_soon
+  policy_audit
+  system_audit
+  service_audit
+  backdoor_audit
+  all_audits
   view_log
 )
 
@@ -901,11 +2116,12 @@ main_menu() {
     clear
     echo "${BOLD}  CyberPatriot Hardening Helper${RESET}  ${DIM}(Debian / Mint)${RESET}"
     [[ $DRY_RUN -eq 1 ]] && echo "  ${YELLOW}DRY RUN MODE - no changes will be made${RESET}"
+    echo "  ${DIM}Do the forensics questions first. Read the README twice.${RESET}"
     echo
     for i in "${!MENU_LABELS[@]}"; do
-      printf "  %d) %s\n" $((i + 1)) "${MENU_LABELS[i]}"
+      printf "  %2d) %s\n" $((i + 1)) "${MENU_LABELS[i]}"
     done
-    echo "  q) Quit"
+    echo "   q) Quit"
     echo
     read -rp "  Choose an option: " choice
     case $choice in
