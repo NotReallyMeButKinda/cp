@@ -1,4 +1,4 @@
-# septips
+# artificiale
 
 CyberPatriot study notes, checklists and tips. Read these **before** a round, because the
 rules ban AI during competition (see `../INFO.md`). Anything here is meant to be learned or

@@ -32,7 +32,7 @@ SWIPE_RIGHT="KEEP"
 OWNED_CACHE=""
 declare -A BACKED_UP=()
 
-# Password policy values (same as septips/linux/checklist.md)
+# Password policy values (same as artificiale/linux/checklist.md)
 PASS_MAX=90
 PASS_MIN=7
 PASS_WARN=14
@@ -1453,7 +1453,7 @@ check_lockout() {
   add_issue "Password policy" "No account lockout" \
     "Nothing locks an account after too many wrong passwords (pam_faillock isn't set up)." \
     "A mistake in PAM can lock EVERYONE out, so the script won't edit this for you." \
-    "" fix_manual "set up pam_faillock by hand - see septips/linux/checklist.md section 3 (keep a root terminal open while testing)"
+    "" fix_manual "set up pam_faillock by hand - see artificiale/linux/checklist.md section 3 (keep a root terminal open while testing)"
 }
 
 check_empty_passwords() {

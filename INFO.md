@@ -4,7 +4,7 @@
 
 (Ordered in alphabetical order)
 ### Linux resources:
-* `septips/scripts/cp-harden.sh`
+* `artificiale/scripts/cp-harden.sh`
 
 ### Windows (10-11) resources:
 * `password_config.txt`

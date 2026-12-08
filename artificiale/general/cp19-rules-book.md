@@ -42,7 +42,7 @@ Rules Book dated **September 2, 2026**. Official copy: [www.uscyberpatriot.org](
   counts as sharing competition materials. The Program Office may use technical means to detect
   AI connected to images. If your school's rules are stricter, they apply.
 
-> **What this means for this repo:** the `septips/` docs and `septips/scripts/cp-harden.sh` were
+> **What this means for this repo:** the `artificiale/` docs and `artificiale/scripts/cp-harden.sh` were
 > made with an AI coding assistant. Under 3010.4.D, the script **can't be used in a competition
 > round**. 3010.4.A also bans using a *paid* AI product "in connection with the competition" at any time, so
 > ask your coach (or `cpoc@uscyberpatriot.org`) whether AI-written study notes are acceptable before

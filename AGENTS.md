@@ -18,14 +18,14 @@ live competition image, and keep that warning in the docs.
 | `README.md` | Short repo description |
 | `INFO.md` | Index of resources per OS and the AI-ban warning — update it when adding resources |
 | `Windows/` | Owner's Windows 10/11 scripts and notes (`*.ps1`, `words.txt`, `Windows_process.txt`, `password_config.txt`) |
-| `septips/` | Study docs split by OS: `general/`, `cisco/`, `windows/`, `windows-server/`, `linux/`; indexed in `septips/README.md` |
+| `artificiale/` | Study docs split by OS: `general/`, `cisco/`, `windows/`, `windows-server/`, `linux/`; indexed in `artificiale/README.md` |
 
 ## Rules
 
 - Commit directly to `main`. Do not create branches or pull requests unless asked.
 - Don't rewrite or reformat the owner's files in `Windows/` or `INFO.md` without being
-  asked; point out problems instead (e.g. in `septips/README.md`).
-- New docs in `septips/` go in the matching OS folder (or `general/` if they apply to all) and get a row in `septips/README.md`.
+  asked; point out problems instead (e.g. in `artificiale/README.md`).
+- New docs in `artificiale/` go in the matching OS folder (or `general/` if they apply to all) and get a row in `artificiale/README.md`.
 - Commands in docs must be accurate and safe to run on a competition image: prefer targeted
   fixes over "harden everything" scripts, and warn before anything that can lock a user out
   (PAM, lockout policy, RDP/SSH changes) or break a service the README might require.

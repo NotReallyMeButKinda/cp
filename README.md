@@ -10,20 +10,20 @@ part.
 
 ## Where to start
 
-1. Read [septips/general/competition-strategy.md](septips/general/competition-strategy.md) —
+1. Read [artificiale/general/competition-strategy.md](artificiale/general/competition-strategy.md) —
    how to split the team and the order to work in.
-2. Read [septips/general/forensics-basics.md](septips/general/forensics-basics.md) —
+2. Read [artificiale/general/forensics-basics.md](artificiale/general/forensics-basics.md) —
    forensics questions come first on every image.
-3. Skim the summary at the top of [septips/general/cp19-rules-book.md](septips/general/cp19-rules-book.md),
+3. Skim the summary at the top of [artificiale/general/cp19-rules-book.md](artificiale/general/cp19-rules-book.md),
    especially the AI rules and what you may use during a round.
 4. Open the checklist for your image:
 
 | Image | Checklist | Forensics | Final sweep | Scripts |
 |---|---|---|---|---|
-| Windows 10/11 | [checklist](septips/windows/checklist.md) | [forensics](septips/windows/forensics.md) | [scored items](septips/windows/scored-items.md) | [`Windows/`](Windows) |
-| Windows Server 2019/2022 | [checklist](septips/windows-server/checklist.md) (extras on top of Windows) | [forensics](septips/windows/forensics.md) | [scored items](septips/windows-server/scored-items.md) | [`Windows/`](Windows) |
-| Linux (Ubuntu / Mint / Debian) | [checklist](septips/linux/checklist.md) | [forensics](septips/linux/forensics.md) | [scored items](septips/linux/scored-items.md) | [`cp-harden.sh`](septips/scripts/cp-harden.sh) |
-| Cisco | [networking basics](septips/cisco/networking-basics.md) (quiz) | — | — | [Packet Tracer guide](septips/cisco/packet-tracer.md) |
+| Windows 10/11 | [checklist](artificiale/windows/checklist.md) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows/scored-items.md) | [`Windows/`](Windows) |
+| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows/`](Windows) |
+| Linux (Ubuntu / Mint / Debian) | [checklist](artificiale/linux/checklist.md) | [forensics](artificiale/linux/forensics.md) | [scored items](artificiale/linux/scored-items.md) | [`cp-harden.sh`](artificiale/scripts/cp-harden.sh) |
+| Cisco | [networking basics](artificiale/cisco/networking-basics.md) (quiz) | — | — | [Packet Tracer guide](artificiale/cisco/packet-tracer.md) |
 
 ## Layout
 
@@ -39,7 +39,7 @@ cp/
 │   ├── vidaud.ps1              find audio/video files in C:\Users
 │   ├── wordlist_finder.ps1     search apps/processes/services/tasks/files for words.txt hits
 │   └── words.txt               wordlist of hacking tools / malware names
-└── septips/           study docs, split by OS (index: septips/README.md)
+└── artificiale/       study docs, split by OS (index: artificiale/README.md)
     ├── general/       strategy, forensics basics, CP19 rules book (Markdown + summary)
     ├── cisco/         quiz theory, Packet Tracer guide
     ├── windows/       checklist, forensics, scored items
