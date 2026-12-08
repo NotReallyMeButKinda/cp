@@ -1,0 +1,15 @@
+1. Forensics questions
+2. Update required software
+2.1. sudo apt update && sudo apt full-upgrade
+3. Configue users
+3.1. Look at user_config.txt for user commands
+3.2. If a user has a weak password, make it more secure
+4. enable UFW (firewall) and harden
+4.1 sudo UFW enable
+4.2. sudo ufw status
+4.3. based on results: run string in portblock.txt (remember to check readme to see what ports are needed, if any)
+5. Enforce Password Policy (Min length, Max time kept, Lockout policy, etc.)
+5.1. lines from password_config.txt
+6. Remove malware and other unauthorized applications
+6.1. Malware detection: script >> scan.sh (sudo bash scan.sh) (need words.txt to be on / [root] for script to grab wordlist) (hits will be shown on /hits.txt , check hits to make sure it isn't authorized) | rootkit and malware scanners >> scan_downs.txt
+6.2. Video and audio file discovery: script >> vidaud.sh (change path to /home instead of / to skip system sounds) (hits will be in ~/media.txt)

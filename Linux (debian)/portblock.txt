@@ -1,0 +1,1 @@
+ sudo ufw deny 22 && sudo ufw deny 20 && sudo ufw deny 21 && sudo ufw deny 445 && sudo ufw deny 23 && sudo ufw deny 137 && sudo ufw deny 138 && sudo ufw deny 139 && sudo ufw deny 3389 && sudo ufw deny 3306 && sudo ufw deny 5432 && sudo ufw deny 1433

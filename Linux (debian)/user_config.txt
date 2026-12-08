@@ -1,0 +1,19 @@
+awk -F: '$3>=1000 && $3<65534 {print $1}' /etc/passwd   # list users
+
+getent group sudo                # list admins
+
+
+
+sudo adduser jsmith              # add
+
+sudo usermod -aG sudo jsmith     # give admin
+
+sudo deluser jsmith sudo         # remove admin
+
+
+
+sudo passwd jsmith               # change password
+
+sudo usermod -L -e 1 jsmith      # disable (-U -e "" undoes)
+
+sudo deluser jsmith              # delete, keeps home folder

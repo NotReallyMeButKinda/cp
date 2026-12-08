@@ -1,0 +1,11 @@
+downloads and runs for 3rd party scanners, create a snapshot before running in the case that one of the scanners might flag cyberpatriot content as malware.
+
+sudo apt install clamav rkhunter chkrootkit
+
+sudo freshclam   # "locked" error means it's already updating
+
+sudo clamscan -r -i --exclude-dir='^/(proc|sys|dev)' /
+
+sudo rkhunter --check --sk
+
+sudo chkrootkit
