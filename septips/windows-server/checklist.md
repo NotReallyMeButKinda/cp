@@ -1,6 +1,6 @@
 # Windows Server 2019 / 2022 checklist
 
-Everything in `02-windows-10-11.md` applies. This file covers what's **different or extra**
+Everything in `../windows/checklist.md` applies (forensics: `../windows/forensics.md`). This file covers what's **different or extra**
 on Server.
 
 ## Is it a Domain Controller?

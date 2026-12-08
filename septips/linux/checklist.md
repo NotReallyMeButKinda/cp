@@ -5,7 +5,7 @@ Open a terminal (Ctrl+Alt+T). Use `sudo` for almost everything. Edit config file
 `sudo cp file file.bak`.
 
 ## 1. Forensics
-Do these first — see `01-forensics-questions.md`.
+Do these first — see `forensics.md` in this folder.
 
 ## 2. Users and groups
 

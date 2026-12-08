@@ -5,7 +5,7 @@ Run PowerShell / cmd **as Administrator**. `secpol.msc` = Local Security Policy,
 `services.msc` = Services, `wf.msc` = Firewall.
 
 ## 1. Forensics
-Do these first — see `01-forensics-questions.md`.
+Do these first — see `forensics.md` in this folder.
 
 ## 2. Users and groups
 
@@ -46,12 +46,12 @@ net user Administrator /active:no      :: disable built-in Administrator (if you
 | Account lockout duration | 15–30 min |
 | Reset account lockout counter after | 15–30 min |
 
-Quick command version (also in `../Windows/password_config.txt`):
+Quick command version (also in `../../Windows/password_config.txt`):
 ```cmd
 net accounts /minpwlen:14 /maxpwage:60 /minpwage:1 /uniquepw:24
 net accounts /lockoutthreshold:5 /lockoutduration:30 /lockoutwindow:30
 ```
-Complexity + reversible encryption aren't in `net accounts` → use `../Windows/revencrypt.ps1`
+Complexity + reversible encryption aren't in `net accounts` → use `../../Windows/revencrypt.ps1`
 or set them in `secpol.msc`.
 
 ## 4. Audit policy
@@ -156,8 +156,8 @@ Leave the default admin shares (`C$`, `ADMIN$`, `IPC$`) alone.
 - Settings → Apps → uninstall anything the README doesn't authorize: games, hacking tools
   (Wireshark, Nmap, Cain & Abel, John the Ripper, Hashcat, netcat, Angry IP Scanner),
   P2P/torrent clients, remote-control apps (TeamViewer, AnyDesk, VNC) etc.
-- Run `../Windows/wordlist_finder.ps1` (wordlist at `C:\Temp\words.txt`).
-- Run `../Windows/vidaud.ps1` for media files. Also look for `.txt`/`.xlsx` files with
+- Run `../../Windows/wordlist_finder.ps1` (wordlist at `C:\Temp\words.txt`).
+- Run `../../Windows/vidaud.ps1` for media files. Also look for `.txt`/`.xlsx` files with
   passwords or credit cards.
 - Check `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`,
   `C:\Users\*\AppData`, `C:\Windows\Temp`, and the Recycle Bin.

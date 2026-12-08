@@ -6,15 +6,34 @@ printed for practice, not looked up live with an AI tool.
 
 ## Contents
 
+Start with `general/`, then go to the folder for your image.
+
+### `general/` (every team member)
 | File | What it covers |
 |------|----------------|
-| [00-competition-strategy.md](00-competition-strategy.md) | How to run a round: time, roles, order of work, what not to break |
-| [01-forensics-questions.md](01-forensics-questions.md) | How to solve the forensics questions (do these first) |
-| [02-windows-10-11.md](02-windows-10-11.md) | Full Windows 10/11 hardening checklist with commands |
-| [03-windows-server.md](03-windows-server.md) | Extra items for Windows Server 2019/2022 (AD, roles, DNS, IIS…) |
-| [04-linux.md](04-linux.md) | Ubuntu/Mint/Debian hardening checklist with commands |
-| [05-common-scored-items.md](05-common-scored-items.md) | The vulnerabilities that show up over and over, in one list |
-| [06-cisco-networking.md](06-cisco-networking.md) | Quick notes for the Cisco / Packet Tracer and quiz part |
+| [competition-strategy.md](general/competition-strategy.md) | How to run a round: time, roles, order of work, what not to break |
+| [forensics-basics.md](general/forensics-basics.md) | How forensics questions work and how to spot encodings |
+| [cisco-networking.md](general/cisco-networking.md) | Cisco / Packet Tracer and quiz notes |
+
+### `windows/` (Windows 10/11)
+| File | What it covers |
+|------|----------------|
+| [checklist.md](windows/checklist.md) | Full hardening checklist with commands |
+| [forensics.md](windows/forensics.md) | PowerShell commands for forensics questions (also used on Server) |
+| [scored-items.md](windows/scored-items.md) | Tick-off list of commonly scored problems |
+
+### `windows-server/` (Server 2019/2022)
+| File | What it covers |
+|------|----------------|
+| [checklist.md](windows-server/checklist.md) | Extras on top of the Windows checklist (AD, roles, DNS, IIS…) |
+| [scored-items.md](windows-server/scored-items.md) | Server-only scored problems |
+
+### `linux/` (Ubuntu / Mint / Debian)
+| File | What it covers |
+|------|----------------|
+| [checklist.md](linux/checklist.md) | Full hardening checklist with commands |
+| [forensics.md](linux/forensics.md) | Bash commands for forensics questions |
+| [scored-items.md](linux/scored-items.md) | Tick-off list of commonly scored problems |
 
 ## The 10 rules that win most points
 

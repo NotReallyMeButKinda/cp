@@ -28,7 +28,7 @@ Swap people onto an image when someone gets stuck for more than ~20 minutes.
 1. **Start the image, read the README, note the competition start time.**
 2. Write down: authorized admins, authorized users, required services, required software,
    and any "do not" instructions.
-3. **Forensics questions** (see `01-forensics-questions.md`).
+3. **Forensics questions** (see `forensics.md` in your OS folder).
 4. Users & groups (fast, nearly always scored).
 5. Account/password/lockout policy, audit policy.
 6. Start long-running stuff in the background: updates, AV full scan, the file-hunt script.
@@ -53,6 +53,6 @@ Swap people onto an image when someone gets stuck for more than ~20 minutes.
 
 ## When you're stuck
 
-Go back through `05-common-scored-items.md` line by line. Most "missing" points are on that
+Go back through `scored-items.md` in your OS folder line by line. Most "missing" points are on that
 list. Also re-read the README — it often hints at the last few (e.g. "the company uses
 Firefox for all browsing" → Firefox settings are scored).
