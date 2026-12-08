@@ -1,0 +1,24 @@
+1. Forensics questions
+2. Update required software (browser, necessary apps, etc.)
+3. Remove unauthorized users / change unauthorized admins to user, Settings -> Accounts -> Other Users (for changing passwords Control Panel -> User Accounts -> User Accounts / Manage another account)[can also do in local security policy iirc]
+4. Enforce Password Policy (Min length, Max time kept, Lockout policy, etc.)
+4.1. Win + R -> secedit.exe (or password_config.txt [lockout and password policies] and revencrypt.ps1 [reversable encryption] for powershell)
+5. Remove malware and other unauthorized applications
+5.1. Malware and unwanted apps discovery: Renamed malware string>> Start-MpScan -ScanType FillScan | script>> wordlist_finder.ps1 | Wordlist>> words.txt (wordlist must be saved at C:\temp\ for script to run properly, the script will not grab the wordlist otherwise)(also check registry for malware preservation)
+5.2. Video and audio file discovery: script >> vidaud.ps1 | look in user directories
+5.3. del /s /q "Path" (remember to check if file is authorized or not, may show a authorized file as a found word)
+6. Random windows server bs, snapshot before all of these scripts / commands
+6.1. basics.ps1
+6.2. DC.ps1 & DCextra.txt
+6.3. Exposed review >> review.txt 
+6.4. Remove Telnet, ftp, or iis (+ other unneeded roles) Server Manager -> Manage -> Remove Roles and Features, pick your server, under "Server Roles" uncheck unneeded items (for telnet go to "Features" page and uncheck Telnet Client), click Remove then restart if asked
+6.5. Check shares; ADMIN$, C$, IPC$, NETLOGON, SYSVOL; to make sure it is normal (idk what normal is but wtvr, just fix anything that looks sketchy) Tools -> Computer Management -> Shared Folders -> Shares.
+6.5.1. To remove a share: Right click -> Stop Sharing
+6.5.2. To restrict a share: Right click -> Properties -> Share Permissions, remove everyone and add the correct group
+6.6. Make sure DNS allows only secure dynamic updates and restrict zone transfers Tools -> DNS, expand your server -> Forward Lookup Zones -> Right click your domain zone -> Properties.
+6.6.1. On "General", set Dynamic Updates to "Secure only"
+6.6.2. On "Zone Transfers" uncheck "Allow zone transfers", or limit them to your secondary server's IP
+6.7. Check GPO (Win + R -> gpmc.msc) and look for odd logon scripts and reallyyyy generous / excessive user rights Tools -> Group Policy Management and check all policies for anything odd
+6.7.1. Editing a policy: Right click on a policy -> Edit -> Computer  Configuration -> Policies -> Windows Settings
+6.7.2. Check scripts and Security Settings: Local Policies -> User Rights Assignment
+6.7.3. Check logon scripts: User  Configuration -> Policies -> Windows Settings -> Scripts

@@ -1,0 +1,5 @@
+Disable-ADAccount Guest
+
+
+# if it doesn't print
+Stop-Service Spooler; Set-Service Spooler -StartupType Disabled  

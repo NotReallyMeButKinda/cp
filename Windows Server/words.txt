@@ -1,0 +1,111 @@
+netcat
+ncat
+\nc.exe
+\nc64.exe
+socat
+powercat
+mimikatz
+lazagne
+rubeus
+sharphound
+bloodhound
+procdump
+pwdump
+fgdump
+cobaltstrike
+cobalt strike
+metasploit
+meterpreter
+msfvenom
+powersploit
+psexec
+quasar
+njrat
+darkcomet
+nanocore
+remcos
+asyncrat
+poisonivy
+poison ivy
+blackshades
+netbus
+back orifice
+keylogger
+refog
+ardamax
+spyrix
+emotet
+trickbot
+qakbot
+qbot
+redline
+agenttesla
+lokibot
+wannacry
+lockbit
+xmrig
+nicehash
+angry ip
+ipscan
+advanced ip scanner
+advanced port scanner
+nmap
+zenmap
+masscan
+wireshark
+npcap
+winpcap
+ettercap
+cain
+nessus
+burp suite
+burpsuite
+sqlmap
+cain & abel
+john the ripper
+\john.exe
+hashcat
+thc-hydra
+\hydra.exe
+ophcrack
+l0phtcrack
+aircrack
+nirsoft
+webbrowserpassview
+teamviewer
+anydesk
+rustdesk
+ultraviewer
+ammyy
+logmein
+screenconnect
+splashtop
+vnc
+ngrok
+openvpn
+nordvpn
+expressvpn
+protonvpn
+psiphon
+tor browser
+utorrent
+bittorrent
+qbittorrent
+vuze
+frostwire
+limewire
+emule
+minesweeper
+solitaire
+mahjong
+steam.exe
+steamapps
+epic games
+battle.net
+riot games
+roblox
+minecraft
+fortnite
+cheat engine
+discord
+telegram
