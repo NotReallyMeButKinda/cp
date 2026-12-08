@@ -13,6 +13,7 @@ Start with `general/`, then go to the folder for your image.
 |------|----------------|
 | [competition-strategy.md](general/competition-strategy.md) | How to run a round: time, roles, order of work, what not to break |
 | [forensics-basics.md](general/forensics-basics.md) | How forensics questions work and how to spot encodings |
+| [cp19-rules-book.md](general/cp19-rules-book.md) | CP19 Rules Book as Markdown, with a summary up top (AI rules, allowed resources, penalties, advancement) |
 
 ### `cisco/` (Cisco quiz and Packet Tracer)
 | File | What it covers |

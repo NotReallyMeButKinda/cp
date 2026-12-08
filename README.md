@@ -14,7 +14,9 @@ part.
    how to split the team and the order to work in.
 2. Read [septips/general/forensics-basics.md](septips/general/forensics-basics.md) —
    forensics questions come first on every image.
-3. Open the checklist for your image:
+3. Skim the summary at the top of [septips/general/cp19-rules-book.md](septips/general/cp19-rules-book.md),
+   especially the AI rules and what you may use during a round.
+4. Open the checklist for your image:
 
 | Image | Checklist | Forensics | Final sweep | Scripts |
 |---|---|---|---|---|
@@ -38,7 +40,7 @@ cp/
 │   ├── wordlist_finder.ps1     search apps/processes/services/tasks/files for words.txt hits
 │   └── words.txt               wordlist of hacking tools / malware names
 └── septips/           study docs, split by OS (index: septips/README.md)
-    ├── general/       strategy, forensics basics
+    ├── general/       strategy, forensics basics, CP19 rules book (Markdown + summary)
     ├── cisco/         quiz theory, Packet Tracer guide
     ├── windows/       checklist, forensics, scored items
     ├── windows-server/ checklist, scored items
