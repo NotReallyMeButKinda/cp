@@ -21,8 +21,8 @@ part.
 | Image | Checklist | Forensics | Final sweep | Scripts |
 |---|---|---|---|---|
 | Windows 10/11 | [checklist](artificiale/windows/checklist.md) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows/scored-items.md) | [`Windows/`](Windows), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
-| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows/`](Windows), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
-| Linux (Ubuntu / Mint / Debian) | [checklist](artificiale/linux/checklist.md) | [forensics](artificiale/linux/forensics.md) | [scored items](artificiale/linux/scored-items.md) | [`cp-harden.sh`](artificiale/scripts/cp-harden.sh) |
+| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows Server/`](<Windows Server>), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
+| Linux (Ubuntu / Mint / Debian) | [checklist](artificiale/linux/checklist.md) | [forensics](artificiale/linux/forensics.md) | [scored items](artificiale/linux/scored-items.md) | [`Linux (debian)/`](<Linux (debian)>), [`cp-harden.sh`](artificiale/scripts/cp-harden.sh) |
 | Cisco | [networking basics](artificiale/cisco/networking-basics.md) (quiz) | — | — | [Packet Tracer guide](artificiale/cisco/packet-tracer.md) |
 
 ## Layout
@@ -39,8 +39,24 @@ cp/
 │   ├── vidaud.ps1              find audio/video files in C:\Users
 │   ├── wordlist_finder.ps1     search apps/processes/services/tasks/files for words.txt hits
 │   └── words.txt               wordlist of hacking tools / malware names
+├── Windows Server/    Windows Server 2019/2022 scripts and notes
+│   ├── Windows server process.txt  step-by-step order of work
+│   ├── basics.ps1              firewall on, SMBv1 off, RDP NLA, audit all, Defender scan
+│   ├── DC.ps1                  domain password / lockout policy (domain controllers)
+│   ├── DCextra.txt             disable Guest, stop Print Spooler
+│   ├── review.txt              commands to list roles, shares, open ports, services, DNS zones
+│   └── (same password_config, revencrypt, vidaud, wordlist_finder, words.txt as Windows/)
+├── Linux (debian)/    Debian scripts and notes
+│   ├── Debian process.txt      step-by-step order of work
+│   ├── user_config.txt         user / admin commands
+│   ├── password_config.txt     PAM password / lockout lines
+│   ├── portblock.txt           one-line ufw deny for common ports (check the README first)
+│   ├── scan.sh                 search the system for words.txt hits
+│   ├── scan_downs.txt          install and run ClamAV, rkhunter, chkrootkit
+│   ├── vidaud.sh               find audio/video files (writes ~/media.txt)
+│   └── words.txt               wordlist of hacking tools / malware names
 └── artificiale/       study docs, split by OS (index: artificiale/README.md)
-    ├── general/       strategy, forensics basics, CP19 rules book (Markdown + summary)
+    ├── general/       strategy, forensics basics, CP19 rules book (PDF, Markdown + summary)
     ├── cisco/         quiz theory, Packet Tracer guide
     ├── windows/       checklist, forensics, scored items
     ├── windows-server/ checklist, scored items
@@ -50,18 +66,28 @@ cp/
 
 ## Using the Windows scripts
 
-Run PowerShell **as Administrator**. `wordlist_finder.ps1` reads `C:\Temp\words.txt` and
+Same for `Windows/` and `Windows Server/`. Run PowerShell **as Administrator**. `wordlist_finder.ps1` reads `C:\Temp\words.txt` and
 writes `C:\Temp\hits.csv`, so create `C:\Temp` and copy `words.txt` there first. If
 scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` in that window.
 
-`artificiale/scripts/cp-harden.ps1` is the Windows version of `cp-harden.sh`:
+On Server, take a snapshot before running `basics.ps1` or `DC.ps1`. `DC.ps1` only works on a
+domain controller.
+
+`artificiale/scripts/cp-harden.ps1` is the Windows version of `cp-harden.sh` (practice only,
+not tested on a real image yet):
 
 ```powershell
 .\cp-harden.ps1 -DryRun    # practice: nothing is changed
 .\cp-harden.ps1
 ```
 
-## Using the Linux script
+## Using the Linux scripts
+
+Follow `Linux (debian)/Debian process.txt`. Put `words.txt` in your home folder, then run
+`sudo bash scan.sh`. Check `portblock.txt` against the README before running it: it blocks
+SSH, FTP, SMB, RDP and database ports.
+
+`artificiale/scripts/cp-harden.sh` is the menu script (practice only):
 
 ```bash
 chmod +x cp-harden.sh
