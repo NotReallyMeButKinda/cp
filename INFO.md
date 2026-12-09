@@ -11,7 +11,7 @@
 * `password_config.txt`
 * `revencrypt.ps1`
 * `vidaud.ps1`
-* `Windows process.txt`
+* `Windows_process.txt`
 * `wordlist_finder.ps1`
 * `words.txt`
 
