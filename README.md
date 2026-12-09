@@ -33,8 +33,8 @@ cp/
 ├── INFO.md            resource index per OS + AI-ban warning
 ├── AGENTS.md          instructions for AI coding tools (CLAUDE.md loads it)
 ├── Windows/           Windows 10/11 scripts and notes
-│   ├── Windows_process.txt     step-by-step order of work
-│   ├── password_config.txt     net accounts password / lockout commands
+│   ├── Windows_process.txt     step-by-step order of work (Guest off, Defender check, then policy)
+│   ├── password_config.txt     net accounts password / lockout commands (60-day max age, lockout window)
 │   ├── revencrypt.ps1          complexity on, reversible encryption off
 │   ├── vidaud.ps1              find audio/video files in C:\Users
 │   ├── wordlist_finder.ps1     search apps/processes/services/tasks/files for words.txt hits
@@ -48,10 +48,10 @@ cp/
 │   └── (same password_config, revencrypt, vidaud, wordlist_finder, words.txt as Windows/)
 ├── Linux (debian)/    Debian scripts and notes
 │   ├── Debian process.txt      step-by-step order of work
-│   ├── user_config.txt         user / admin commands
-│   ├── password_config.txt     PAM password / lockout lines
+│   ├── user_config.txt         user / admin commands, list UID 0 (hidden admin) accounts
+│   ├── password_config.txt     password age, pwquality, faillock lockout, history (backs up /etc/pam.d)
 │   ├── portblock.txt           one-line ufw deny for common ports (check the README first)
-│   ├── scan.sh                 search the system for words.txt hits
+│   ├── scan.sh                 search the system for words.txt hits (writes ~/hits.txt)
 │   ├── scan_downs.txt          install and run ClamAV, rkhunter, chkrootkit
 │   ├── vidaud.sh               find audio/video files (writes ~/media.txt)
 │   └── words.txt               wordlist of hacking tools / malware names
@@ -63,6 +63,19 @@ cp/
     ├── linux/         checklist, forensics, scored items
     └── scripts/       cp-harden.sh (Debian/Mint) and cp-harden.ps1 (Windows), try a dry run first
 ```
+
+## Password policy values
+
+Target numbers used across the configs. `Windows/password_config.txt` only sets length, max
+age and lockout; add `/minpwage:1 /uniquepw:24` for the rest.
+
+| Setting | Value |
+|---|---|
+| Max password age | 60 days |
+| Min password age | 1 day |
+| Min length | 14 |
+| Password history | 24 |
+| Lockout | 5 bad tries, locked 15 min, 15 min window |
 
 ## Using the Windows scripts
 
@@ -84,7 +97,12 @@ not tested on a real image yet):
 ## Using the Linux scripts
 
 Follow `Linux (debian)/Debian process.txt`. Put `words.txt` in your home folder, then run
-`sudo bash scan.sh`. Check `portblock.txt` against the README before running it: it blocks
+`sudo bash scan.sh`. Hits go to `~/hits.txt`; expect false positives.
+
+`password_config.txt` edits PAM. Take a snapshot and keep a root terminal open, then run
+one section at a time, in order. It backs up `/etc/pam.d` to `/root/pam.d.bak` first. The
+check at the end should print 4 lines; if not, edit the files by hand. Unlock a user with
+`sudo faillock --user USERNAME --reset`. Check `portblock.txt` against the README before running it: it blocks
 SSH, FTP, SMB, RDP and database ports.
 
 `artificiale/scripts/cp-harden.sh` is the menu script (practice only):
