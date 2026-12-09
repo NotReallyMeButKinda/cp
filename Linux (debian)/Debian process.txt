@@ -15,4 +15,6 @@
 6.2. Video and audio file discovery: script >> vidaud.sh (change path to /home instead of / to skip system sounds) (hits will be in ~/media.txt)
 
 Extra: 
-"PermitRootLogin no" if SSH is required.
+1. "PermitRootLogin no" if SSH is required.
+2. Check running services: systemctl list-units --type=service --state=running (Disable unneeded ones (check README first))
+2.1 sudo systemctl disable --now SERVICE
