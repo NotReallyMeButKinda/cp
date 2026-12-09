@@ -8,4 +8,5 @@
 6. Remove malware and other unauthorized applications
 6.1. Malware and unwanted apps discovery: Renamed malware string>> Start-MpScan -ScanType FullScan | script>> wordlist_finder.ps1 | Wordlist>> words.txt (wordlist must be saved at C:\temp\ for script to run properly, the script will not grab the wordlist otherwise)(also check registry for malware persistence)
 6.2. Video and audio file discovery: script >> vidaud.ps1 | look in user directories
-6.3. Remove-Item "Path" -Recurse -Force (remember to check if file is authorized or not, may show a authorized file as a found word)
+6.3. Check task manager processes and services to see if anything suspicious is running
+6.4. Remove-Item "Path" -Recurse -Force (remember to check if file is authorized or not, may show a authorized file as a found word)
