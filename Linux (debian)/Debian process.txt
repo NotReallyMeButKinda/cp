@@ -5,7 +5,7 @@
 3.1. Look at user_config.txt for user commands
 3.2. If a user has a weak password, make it more secure
 4. enable UFW (firewall) and harden
-4.1 sudo UFW enable
+4.1 sudo ufw enable
 4.2. sudo ufw status
 4.3. based on results: run string in portblock.txt (remember to check readme to see what ports are needed, if any)
 5. Enforce Password Policy (Min length, Max time kept, Lockout policy, etc.)
