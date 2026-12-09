@@ -5,7 +5,7 @@
 5. Enforce Password Policy (Min length, Max time kept, Lockout policy, etc.)
 5.1. Win + R -> secpol.msc (or password_config.txt [lockout and password policies] and revencrypt.ps1 [reversible encryption] for powershell)
 6. Remove malware and other unauthorized applications
-6.1. Malware and unwanted apps discovery: Renamed malware string>> Start-MpScan -ScanType FullScan | script>> wordlist_finder.ps1 | Wordlist>> words.txt (wordlist must be saved at C:\temp\ for script to run properly, the script will not grab the wordlist otherwise)(also check registry for malware preservation)
+6.1. Malware and unwanted apps discovery: Renamed malware string>> Start-MpScan -ScanType FullScan | script>> wordlist_finder.ps1 | Wordlist>> words.txt (wordlist must be saved at C:\temp\ for script to run properly, the script will not grab the wordlist otherwise)(also check registry for malware persistence)
 6.2. Video and audio file discovery: script >> vidaud.ps1 | look in user directories
 6.3. Remove-Item "Path" -Recurse -Force (remember to check if file is authorized or not, may show a authorized file as a found word)
 7. Random windows server bs, snapshot before all of these scripts / commands
