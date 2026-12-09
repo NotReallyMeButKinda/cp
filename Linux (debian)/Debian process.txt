@@ -1,7 +1,7 @@
 1. Forensics questions
 2. Update required software
 2.1. sudo apt update && sudo apt full-upgrade
-3. Configue users
+3. Configure users
 3.1. Look at user_config.txt for user commands
 3.2. If a user has a weak password, make it more secure
 4. enable UFW (firewall) and harden
