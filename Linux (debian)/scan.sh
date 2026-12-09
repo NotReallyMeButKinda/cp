@@ -18,19 +18,19 @@ check() { grep -iFf /tmp/words.clean | sed "s/^/[$1] /"; }
 
 {
 
-  dpkg-query -W -f='${Package}\n' | check package
+  dpkg-query -W -f='${Package}\n' | check package
 
-  snap list 2>/dev/null | check snap
+  snap list 2>/dev/null | check snap
 
-  flatpak list 2>/dev/null | check flatpak
+  flatpak list 2>/dev/null | check flatpak
 
-  ps -eo user,pid,args | check process
+  ps -eo user,pid,args | check process
 
-  systemctl list-unit-files --no-legend | check service
+  systemctl list-unit-files --no-legend | check service
 
-  grep -r . /etc/cron* /var/spool/cron 2>/dev/null | check cron
+  grep -r . /etc/cron* /var/spool/cron 2>/dev/null | check cron
 
-  find / \( -path /proc -o -path /sys -o -path /tmp/words.clean \) -prune -o -print 2>/dev/null | check file
+  find / \( -path /proc -o -path /sys -o -path /tmp/words.clean \) -prune -o -print 2>/dev/null | check file
 
 } > "$dir/hits.txt"
 

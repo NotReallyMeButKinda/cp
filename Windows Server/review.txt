@@ -1,9 +1,9 @@
-Get-WindowsFeature | Where-Object Installed   # roles and features
+Get-WindowsFeature | Where-Object Installed   # roles and features
 
-Get-SmbShare                                  # shared folders
+Get-SmbShare                                  # shared folders
 
-Get-NetTCPConnection -State Listen            # open ports
+Get-NetTCPConnection -State Listen            # open ports
 
 Get-Service | Where-Object Status -eq Running
 
-Get-DnsServerZone                             # if it runs DNS
+Get-DnsServerZone                             # if it runs DNS

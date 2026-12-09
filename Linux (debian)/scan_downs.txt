@@ -2,7 +2,7 @@ downloads and runs for 3rd party scanners, create a snapshot before running in t
 
 sudo apt install clamav rkhunter chkrootkit
 
-sudo freshclam   # "locked" error means it's already updating
+sudo freshclam   # "locked" error means it's already updating
 
 sudo clamscan -r -i --exclude-dir='^/(proc|sys|dev)' /
 
