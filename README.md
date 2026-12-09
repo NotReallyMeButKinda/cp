@@ -102,8 +102,10 @@ Follow `Linux (debian)/Debian process.txt`. Put `words.txt` in your home folder,
 `password_config.txt` edits PAM. Take a snapshot and keep a root terminal open, then run
 one section at a time, in order. It backs up `/etc/pam.d` to `/root/pam.d.bak` first. The
 check at the end should print 4 lines; if not, edit the files by hand. Unlock a user with
-`sudo faillock --user USERNAME --reset`. Check `portblock.txt` against the README before running it: it blocks
-SSH, FTP, SMB, RDP and database ports.
+`sudo faillock --user USERNAME --reset`.
+
+Check `portblock.txt` against the README before running it: it blocks SSH, FTP, SMB, RDP
+and database ports.
 
 `artificiale/scripts/cp-harden.sh` is the menu script (practice only):
 
