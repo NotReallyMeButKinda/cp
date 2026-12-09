@@ -1,6 +1,7 @@
 1. Forensics questions
 2. Update required software (browser, necessary apps, etc.)
 3. Remove unauthorized users / change unauthorized admins to user, Settings -> Accounts -> Other Users (for changing passwords Control Panel -> User Accounts -> User Accounts / Manage another account)[can also do in local security policy iirc]
+3.1. Make sure the Guest account is disabled: net user Guest /active:no (admin)
 4. Check Windows Defender settings
 5. Enforce Password Policy (Min length, Max time kept, Lockout policy, etc.)
 5.1. Win + R -> secpol.msc (or password_config.txt [lockout and password policies] and revencrypt.ps1 [reversible encryption] for powershell)
