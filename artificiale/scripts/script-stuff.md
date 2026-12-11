@@ -14,3 +14,5 @@ Logs > /var/log/cp-harden.log
 
 
 #### Remember this hasn't been tested so remember to make a snapshot before running
+
+#### These scripts were made with AI, so they can't be used in a competition round (rule 3010.4.D). Use them on practice images only.

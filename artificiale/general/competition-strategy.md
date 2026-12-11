@@ -3,8 +3,10 @@
 ## Before the round
 
 - Know the rules for the current season (team size, allowed outside resources, no AI,
-  no communicating with other teams). Printed/handwritten notes and your own repo
-  are normally allowed — check the current rulebook to be sure.
+  no communicating with other teams). Printed/handwritten notes and your team's own
+  scripts on a USB drive are allowed (rule 3011). Opening your own repo online during a
+  round is **not** allowed, because it's a resource "staged at an internet location by the
+  team". Nothing made with AI may be used in a round (3010.4.D).
 - Practice on the practice images each team member is responsible for.
 - Make sure every member can type the core commands **from memory**: `net user`,
   `net localgroup`, `secpol.msc`, `services.msc`, `sudo apt`, `ufw`, `passwd`, `chage`, etc.
@@ -46,8 +48,9 @@ Swap people onto an image when someone gets stuck for more than ~20 minutes.
 - Don't run "harden everything" scripts from the internet. They break critical services and
   cost points, and many are against the spirit of the rules.
 - Don't close the scoring report window; reopen it from the desktop shortcut if you do.
-- If the VM freezes, don't panic — it usually comes back. If not, contact your coach;
-  never restore a snapshot unless the rules allow it.
+- If the VM freezes, don't panic — it usually comes back. CP19 allows snapshots (rule
+  3012.5), so take one before risky changes and roll back if the image breaks. You may only
+  run **one instance** of each image, and copying the whole image as a backup isn't allowed.
 - Points are often hidden in the same category multiple times (e.g. 3 bad users, 2 bad
   admins). Keep going after the first one.
 

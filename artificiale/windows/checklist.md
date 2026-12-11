@@ -10,20 +10,29 @@ Do these first — see `forensics.md` in this folder.
 ## 2. Users and groups
 
 ```cmd
-net user                               :: list users
-net localgroup Administrators          :: list admins
-net user baduser /delete               :: remove unauthorized user
-net localgroup Administrators bob /delete   :: demote unauthorized admin
-net user alice "Str0ng!Passw0rd#2026"  :: set password
-net user Guest /active:no              :: disable Guest
-net user Administrator /active:no      :: disable built-in Administrator (if you aren't using it)
+:: list users
+net user
+:: list admins
+net localgroup Administrators
+:: remove unauthorized user
+net user baduser /delete
+:: demote unauthorized admin
+net localgroup Administrators bob /delete
+:: set password
+net user alice "Str0ng!Passw0rd#2026"
+:: disable Guest
+net user Guest /active:no
+:: disable built-in Administrator (if you aren't using it)
+net user Administrator /active:no
 ```
+(`::` comments only work at the start of a line. Don't paste them after a command.)
 
 - Compare against the README: every user not listed → delete; every admin not listed as
   admin → remove from Administrators.
 - Check other groups too: `Remote Desktop Users`, `Backup Operators`, `Power Users`.
 - Make sure users are allowed to change password and "Password never expires" is **off**:
-  `wmic useraccount where name='alice' set PasswordExpires=true` or in `lusrmgr.msc`.
+  `Set-LocalUser alice -PasswordNeverExpires $false` (PowerShell) or in `lusrmgr.msc`.
+  (`wmic` is off by default on newer Windows 11, so don't rely on it.)
 - Rename the built-in Administrator/Guest accounts sometimes scores
   (Security Options → "Accounts: Rename administrator account").
 
@@ -46,10 +55,11 @@ net user Administrator /active:no      :: disable built-in Administrator (if you
 | Account lockout duration | 15–30 min |
 | Reset account lockout counter after | 15–30 min |
 
-Quick command version (also in `../../Windows/password_config.txt`):
+Quick command version, using the team's values (`../../Windows/password_config.txt` has the
+same lockout line but leaves out `/minpwage` and `/uniquepw`):
 ```cmd
 net accounts /minpwlen:14 /maxpwage:60 /minpwage:1 /uniquepw:24
-net accounts /lockoutthreshold:5 /lockoutduration:30 /lockoutwindow:30
+net accounts /lockoutthreshold:5 /lockoutduration:15 /lockoutwindow:15
 ```
 Complexity + reversible encryption aren't in `net accounts` → use `../../Windows/revencrypt.ps1`
 or set them in `secpol.msc`.

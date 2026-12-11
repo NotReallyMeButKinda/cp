@@ -43,7 +43,7 @@ sudo ss -tulpn
 ```bash
 sudo less /var/log/auth.log      # sudo use, logins, user creation
 last                             # login history
-lastlog                          # last login per user
+lastlog                          # last login per user (Debian 13+: lastlog2)
 journalctl -u <service>
 cat /home/*/.bash_history
 ```

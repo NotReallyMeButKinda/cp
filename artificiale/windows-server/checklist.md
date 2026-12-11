@@ -56,8 +56,10 @@ admins).
 Get-WindowsFeature | Where-Object Installed
 Uninstall-WindowsFeature <Name>
 ```
-Remove roles the README doesn't need (e.g. **Telnet-Server**, **FTP**, **Web-Server/IIS**,
-**SNMP-Service**, **Fax**, **SMB1**). Keep roles the README says the server provides.
+Remove roles the README doesn't need (e.g. **Web-Ftp-Server**, **Web-Server** (IIS),
+**SNMP-Service**, **Fax**, **FS-SMB1**, **Telnet-Client**). Keep roles the README says the server
+provides. Telnet *Server* doesn't exist on 2019/2022, so a telnet server there is third-party
+software: uninstall it like any other program.
 
 ### If DNS is required
 - DNS Manager → zone properties → **Zone Transfers**: only to listed servers (or disabled).

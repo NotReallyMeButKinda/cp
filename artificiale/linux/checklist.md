@@ -37,13 +37,13 @@ sudo passwd -l root                       # lock root login
 
 **`/etc/login.defs`**
 ```
-PASS_MAX_DAYS   90
-PASS_MIN_DAYS   7
-PASS_WARN_AGE   14
+PASS_MAX_DAYS   60
+PASS_MIN_DAYS   1
+PASS_WARN_AGE   7
 ```
 These only apply to new users — apply to existing ones too:
 ```bash
-sudo chage -M 90 -m 7 -W 14 alice
+sudo chage -M 60 -m 1 -W 7 alice
 ```
 
 **Password complexity** — install and configure pwquality:
@@ -52,18 +52,19 @@ sudo apt install libpam-pwquality
 ```
 `/etc/security/pwquality.conf`:
 ```
-minlen = 12
+minlen = 14
 ucredit = -1
 lcredit = -1
 dcredit = -1
 ocredit = -1
 ```
-`/etc/pam.d/common-password` — on the `pam_unix.so` line make sure there's no `nullok`,
-and add `remember=5` (password history); make sure `pam_pwquality.so` (or `pam_cracklib.so`)
-is present above it, e.g.:
+`/etc/pam.d/common-password` — make sure there's no `nullok` on the `pam_unix.so` line,
+`pam_pwquality.so` (or `pam_cracklib.so`) is above it, and add `pam_pwhistory.so` for
+password history, e.g.:
 ```
 password requisite pam_pwquality.so retry=3
-password [success=1 default=ignore] pam_unix.so obscure use_authtok try_first_pass yescrypt remember=5
+password requisite pam_pwhistory.so remember=24 use_authtok
+password [success=1 default=ignore] pam_unix.so obscure use_authtok try_first_pass yescrypt
 ```
 Also remove `nullok` from `/etc/pam.d/common-auth`.
 
@@ -73,9 +74,17 @@ Also remove `nullok` from `/etc/pam.d/common-auth`.
 deny = 5
 unlock_time = 900
 ```
-and in `/etc/pam.d/common-auth` add `auth required pam_faillock.so preauth` before
-`pam_unix.so` and `auth [default=die] pam_faillock.so authfail` after it, plus
-`account required pam_faillock.so` in `/etc/pam.d/common-account`.
+and in `/etc/pam.d/common-auth` the `pam_unix.so` block should end up like this:
+```
+auth requisite pam_faillock.so preauth
+auth [success=2 default=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+```
+**Change `success=1` to `success=2`** on the `pam_unix.so` line. With `success=1`, a correct
+password skips only the `authfail` line and lands on `pam_deny`, so **nobody can log in**.
+Also add `account required pam_faillock.so` to `/etc/pam.d/common-account`.
 **Be careful** — a typo in PAM can lock you out. Keep a root terminal (`sudo -i`) open
 while you test with `su - alice` in another one.
 
@@ -142,11 +151,11 @@ PasswordAuthentication yes   # keep 'yes' unless the README says keys only
 PermitEmptyPasswords no
 X11Forwarding no
 MaxAuthTries 3
-Protocol 2
 LoginGraceTime 60
 AllowUsers alice bob         # optional: only authorized users
 ```
-`sudo systemctl restart ssh`. Check `~/.ssh/authorized_keys` of every user for
+`sudo systemctl restart ssh`. (Old guides add `Protocol 2`; current OpenSSH only does
+version 2 and ignores that line.) Check `~/.ssh/authorized_keys` of every user for
 unknown keys.
 
 If SSH is **not** required: `sudo apt purge openssh-server`.

@@ -5,8 +5,12 @@ competition images (Windows 10/11, Windows Server, Linux) and for the Cisco / Pa
 part.
 
 > **AI is banned during CyberPatriot competition** (CP19 rulebook, pp. 32–33 — see
-> [INFO.md](INFO.md)). Study this material *before* a round. Check the current rules before
-> using any pre-written script in a scored round.
+> [INFO.md](INFO.md)). Study this material *before* a round.
+>
+> - Anything made wholly or partly with AI can't be used in a round (rule 3010.4.D). That
+>   includes `artificiale/scripts/cp-harden.sh` and `cp-harden.ps1`: they're for practice only.
+> - Don't open this repo during a round. Rule 3011 bans resources "staged at an internet
+>   location by the team". Bring your own (non-AI) scripts on a USB drive or on paper instead.
 
 ## Where to start
 
@@ -20,9 +24,9 @@ part.
 
 | Image | Checklist | Forensics | Final sweep | Scripts |
 |---|---|---|---|---|
-| Windows 10/11 | [checklist](artificiale/windows/checklist.md) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows/scored-items.md) | [`Windows/`](Windows), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
-| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows Server/`](<Windows Server>), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) |
-| Linux (Ubuntu / Mint / Debian) | [checklist](artificiale/linux/checklist.md) | [forensics](artificiale/linux/forensics.md) | [scored items](artificiale/linux/scored-items.md) | [`Linux (debian)/`](<Linux (debian)>), [`cp-harden.sh`](artificiale/scripts/cp-harden.sh) |
+| Windows 10/11 | [checklist](artificiale/windows/checklist.md) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows/scored-items.md) | [`Windows/`](Windows), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) (practice only) |
+| Windows Server 2019/2022 | [checklist](artificiale/windows-server/checklist.md) (extras on top of Windows) | [forensics](artificiale/windows/forensics.md) | [scored items](artificiale/windows-server/scored-items.md) | [`Windows Server/`](<Windows Server>), [`cp-harden.ps1`](artificiale/scripts/cp-harden.ps1) (practice only) |
+| Linux (Ubuntu / Mint / Debian) | [checklist](artificiale/linux/checklist.md) | [forensics](artificiale/linux/forensics.md) | [scored items](artificiale/linux/scored-items.md) | [`Linux (debian)/`](<Linux (debian)>), [`cp-harden.sh`](artificiale/scripts/cp-harden.sh) (practice only) |
 | Cisco | [networking basics](artificiale/cisco/networking-basics.md) (quiz) | — | — | [Packet Tracer guide](artificiale/cisco/packet-tracer.md) |
 
 ## Layout
@@ -61,7 +65,8 @@ cp/
     ├── windows/       checklist, forensics, scored items
     ├── windows-server/ checklist, scored items
     ├── linux/         checklist, forensics, scored items
-    └── scripts/       cp-harden.sh (Debian/Mint) and cp-harden.ps1 (Windows), try a dry run first
+    └── scripts/       cp-harden.sh (Debian/Mint) and cp-harden.ps1 (Windows), practice only;
+                       script-stuff.md lists their dry-run flags, logs and backups
 ```
 
 ## Password policy values
@@ -86,8 +91,8 @@ scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` in that win
 On Server, take a snapshot before running `basics.ps1` or `DC.ps1`. `DC.ps1` only works on a
 domain controller.
 
-`artificiale/scripts/cp-harden.ps1` is the Windows version of `cp-harden.sh` (practice only,
-not tested on a real image yet):
+`artificiale/scripts/cp-harden.ps1` is the Windows version of `cp-harden.sh`. It's AI-made, so
+it's for practice images only, and it hasn't been tested on a real image yet:
 
 ```powershell
 .\cp-harden.ps1 -DryRun    # practice: nothing is changed
@@ -107,7 +112,7 @@ check at the end should print 4 lines; if not, edit the files by hand. Unlock a 
 Check `portblock.txt` against the README before running it: it blocks SSH, FTP, SMB, RDP
 and database ports.
 
-`artificiale/scripts/cp-harden.sh` is the menu script (practice only):
+`artificiale/scripts/cp-harden.sh` is the menu script. It's AI-made, so practice images only:
 
 ```bash
 chmod +x cp-harden.sh

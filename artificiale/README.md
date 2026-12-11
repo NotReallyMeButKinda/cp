@@ -45,6 +45,7 @@ Start with `general/`, then go to the folder for your image.
 | File | What it covers |
 |------|----------------|
 | [cp-harden.sh](scripts/cp-harden.sh) | Debian/Mint menu script. Swipe left/right through users, admins, prohibited apps (incl. snaps/flatpaks) and prohibited files; checks for APT repos locked to an old release, password/lockout policy, firewall, updates, sysctl, services, SSH, cron/systemd/alias backdoors, SUID and file permissions. Nothing changes until you confirm, and changed files are backed up to `/root/cp-backups/`. Run `sudo ./cp-harden.sh --dry-run` first |
+| [script-stuff.md](scripts/script-stuff.md) | Where the two scripts keep logs and backups, and how to dry-run them |
 | [cp-harden.ps1](scripts/cp-harden.ps1) | Windows 10/11 and Server version of cp-harden.sh, same menu and swipe keys. Swipe users and admins (local or Active Directory on a DC), prohibited programs and Store apps, prohibited files; checks Windows Update blocks (paused, deferred, pinned version, WSUS, disabled services), password/lockout/audit policy, security options, Defender, firewall, SMB, RDP, risky services, shares, features, and backdoors (scheduled tasks, Run keys, services, sticky keys/IFEO, WMI, listeners, hosts). Backups go to `C:\Temp\cp-backups\`. Not tested on a real image yet. Run `.\cp-harden.ps1 -DryRun` as Administrator first |
 
 ## The 10 rules that win most points
@@ -71,8 +72,6 @@ Start with `general/`, then go to the folder for your image.
 
 ## Notes on the existing scripts in `../Windows`
 
-- `Windows_process.txt` step 5.1 says `Start-MpScan -ScanType FillScan` — the correct value
-  is **`FullScan`** (or `QuickScan`). `FillScan` will error.
 - `wordlist_finder.ps1` expects `words.txt` at `C:\Temp\words.txt` and writes
   `C:\Temp\hits.csv`. Create `C:\Temp` first (`revencrypt.ps1` does this) or copy the
   file there manually. The full-drive file walk is slow — start it early and do other work
